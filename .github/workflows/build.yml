@@ -1,0 +1,79 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore app icon
+        run: |
+          python3 - <<'PY'
+          import base64
+          from pathlib import Path
+          target = Path("SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
+          target.write_bytes(base64.b64decode(Path("tools/AppIcon-1024.png.b64").read_text()))
+          PY
+
+      - name: Prepare build log
+        run: touch build.log
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SimpleMangaReader.xcodeproj \
+            -scheme SimpleMangaReader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log
+
+      - name: Package IPA
+        if: success()
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SimpleMangaReader.app Payload/
+          zip -qr SimpleMangaReader-unsigned.ipa Payload
+          ls -lh SimpleMangaReader-unsigned.ipa
+
+      - name: Publish IPA release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}" SimpleMangaReader-unsigned.ipa \
+            --title "SimpleMangaReader v1.0.${{ github.run_number }}" \
+            --notes "Unsigned IPA. Sign with AltStore / SideStore using your own Apple ID."
+
+      - name: Publish failure log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -c 200000 build.log > build-tail.log
+          gh release create "failed-${{ github.run_number }}" build-tail.log \
+            --title "Build failed #${{ github.run_number }}" \
+            --notes "Build log for debugging"
