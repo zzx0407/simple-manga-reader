@@ -3,6 +3,8 @@ name: Build unsigned IPA
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'tools/AppIcon-1024.png.b64'
   workflow_dispatch:
 
 permissions:
@@ -15,14 +17,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Restore app icon
-        run: |
-          python3 - <<'PY'
-          import base64
-          from pathlib import Path
-          target = Path("SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png")
-          target.write_bytes(base64.b64decode(Path("tools/AppIcon-1024.png.b64").read_text()))
-          PY
+      - name: Generate app icon
+        run: python3 tools/make_icon.py SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 
       - name: Prepare build log
         run: touch build.log
