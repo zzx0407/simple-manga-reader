@@ -1,0 +1,103 @@
+import SwiftUI
+
+struct FolderItem: Identifiable, Hashable {
+    let url: URL
+    let isDirectory: Bool
+
+    var id: URL { url }
+    var name: String { url.lastPathComponent }
+    var isPDF: Bool { !isDirectory && url.pathExtension.lowercased() == "pdf" }
+}
+
+struct FolderView: View {
+    let url: URL
+
+    @State private var items: [FolderItem] = []
+    @State private var loadError: String?
+
+    var body: some View {
+        Group {
+            if let loadError {
+                ContentUnavailableView(
+                    "读取失败",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(loadError)
+                )
+            } else if items.isEmpty {
+                ContentUnavailableView(
+                    "这里没有文件夹、ZIP 或 PDF",
+                    systemImage: "folder",
+                    description: Text("只显示子文件夹、.zip 和 .pdf 文件")
+                )
+            } else {
+                List(items) { item in
+                    if item.isDirectory {
+                        NavigationLink {
+                            FolderView(url: item.url)
+                        } label: {
+                            Label(item.name, systemImage: "folder.fill")
+                        }
+                    } else if item.isPDF {
+                        NavigationLink {
+                            PDFReaderView(pdfURL: item.url)
+                        } label: {
+                            Label(item.name, systemImage: "doc.richtext")
+                        }
+                    } else {
+                        NavigationLink {
+                            ZipReaderView(zipURL: item.url)
+                        } label: {
+                            Label(item.name, systemImage: "doc.zipper")
+                        }
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .navigationTitle(url.lastPathComponent.isEmpty ? "漫画" : url.lastPathComponent)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                SettingsButton()
+            }
+        }
+        .task(id: url) {
+            load()
+        }
+    }
+
+    private func load() {
+        do {
+            let keys: [URLResourceKey] = [.isDirectoryKey]
+            let urls = try FileManager.default.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: keys,
+                options: [.skipsHiddenFiles]
+            )
+            var result: [FolderItem] = []
+            for child in urls {
+                let values = try? child.resourceValues(forKeys: [.isDirectoryKey])
+                let isDir = values?.isDirectory ?? false
+                if isDir {
+                    result.append(FolderItem(url: child, isDirectory: true))
+                } else {
+                    let ext = child.pathExtension.lowercased()
+                    if ext == "zip" || ext == "pdf" {
+                        result.append(FolderItem(url: child, isDirectory: false))
+                    }
+                }
+            }
+            result.sort { a, b in
+                if a.isDirectory != b.isDirectory {
+                    return a.isDirectory && !b.isDirectory
+                }
+                return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+            items = result
+            loadError = nil
+        } catch {
+            loadError = error.localizedDescription
+            items = []
+        }
+    }
+}
