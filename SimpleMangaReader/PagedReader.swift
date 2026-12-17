@@ -17,10 +17,11 @@ enum PageSource: Sendable {
 
 /// 日式漫画阅读器：从右到左翻页。
 /// 下一页在当前页左侧，手指向右滑动进入下一页；向左滑动返回上一页。
-/// 底部是从右到左的进度条，拖动时显示目标页预览。
+/// 底部进度条从右往左（第 1 页在最右），拖动时会显示目标页预览。
 struct PagedReader: View {
     let source: PageSource
     let documentKey: String
+    let onReachEnd: (() -> Void)?
 
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
@@ -32,11 +33,18 @@ struct PagedReader: View {
     @State private var isScrubbing = false
     @State private var scrubIndex = 0
     @State private var previewImage: UIImage?
-    @State private var previewForIndex = -1
+    @State private var previewCache: [Int: UIImage] = [:]
+    @State private var previewVersion = 0
 
-    init(source: PageSource, documentKey: String, initialIndex: Int = 0) {
+    init(
+        source: PageSource,
+        documentKey: String,
+        initialIndex: Int = 0,
+        onReachEnd: (() -> Void)? = nil
+    ) {
         self.source = source
         self.documentKey = documentKey
+        self.onReachEnd = onReachEnd
         let upper = max(source.pageCount - 1, 0)
         _index = State(initialValue: min(max(initialIndex, 0), upper))
     }
@@ -60,7 +68,8 @@ struct PagedReader: View {
                     index: $index,
                     onRequestAround: { center in
                         loadAround(center: center)
-                    }
+                    },
+                    onReachEnd: onReachEnd
                 )
             }
             .ignoresSafeArea()
@@ -70,25 +79,16 @@ struct PagedReader: View {
                     .tint(.white)
             }
 
-            if isScrubbing {
-                scrubPreview
-                    .task(id: scrubIndex) {
-                        await loadScrubPreview(for: scrubIndex)
-                    }
-            }
-
-            VStack {
+            VStack(spacing: 0) {
                 Spacer()
+                if isScrubbing {
+                    previewCard
+                        .padding(.bottom, 10)
+                }
                 bottomBar
             }
         }
         .background(Color.black)
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-        }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
         .task(id: settingsKey) {
             await prepareForDisplay()
         }
@@ -98,51 +98,99 @@ struct PagedReader: View {
         }
     }
 
-    // MARK: - 底部进度条与拖动预览
+    // MARK: - 拖动预览
 
-    private var displayIndex: Int {
-        isScrubbing ? scrubIndex : index
-    }
-
-    private var scrubPreviewImage: UIImage? {
-        if let cached = images[scrubIndex] {
-            return cached
-        }
-        if previewForIndex == scrubIndex {
-            return previewImage
-        }
-        return nil
-    }
-
-    private var scrubPreview: some View {
+    private var previewCard: some View {
         ZStack {
-            Color.black
-
-            if let image = scrubPreviewImage {
-                Image(uiImage: image)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.08))
+            if let previewImage {
+                Image(uiImage: previewImage)
                     .resizable()
                     .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 ProgressView()
                     .tint(.white)
             }
         }
-        .frame(width: 230, height: 330)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.22), lineWidth: 1)
-        )
+        .frame(width: 132, height: 190)
         .overlay(alignment: .bottomTrailing) {
             Text("\(scrubIndex + 1)")
-                .font(.caption.bold().monospacedDigit())
+                .font(.caption2.monospacedDigit().weight(.semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.black.opacity(0.65), in: Capsule())
-                .padding(8)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(.black.opacity(0.72), in: Capsule())
+                .padding(6)
         }
-        .shadow(color: Color.black.opacity(0.55), radius: 14, x: 0, y: 6)
+        .background(.black.opacity(0.4), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.5), radius: 10, y: 4)
+    }
+
+    private func requestPreview(_ pageIndex: Int) {
+        previewVersion += 1
+        let version = previewVersion
+        guard pageIndex >= 0, pageIndex < source.pageCount else {
+            previewImage = nil
+            return
+        }
+        if let full = images[pageIndex] {
+            previewImage = full
+            return
+        }
+        if let cached = previewCache[pageIndex] {
+            previewImage = cached
+            return
+        }
+        previewImage = nil
+
+        let currentSource = source
+        let autoCrop = settings.autoCropEnabled
+        let smoothing = settings.smoothingEnabled
+        let viewport = CGSize(width: 360, height: 520)
+        Task {
+            let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                PageRenderer.render(
+                    source: currentSource,
+                    index: pageIndex,
+                    autoCrop: autoCrop,
+                    smoothing: smoothing,
+                    viewport: viewport
+                )
+            }.value
+            guard previewVersion == version, isScrubbing, scrubIndex == pageIndex else { return }
+            if let loaded {
+                previewCache[pageIndex] = loaded
+                if previewCache.count > 32 {
+                    previewCache.removeAll()
+                    previewCache[pageIndex] = loaded
+                }
+                previewImage = loaded
+            }
+        }
+    }
+
+    // MARK: - 底部进度条（从右往左）
+
+    private var displayIndex: Int {
+        isScrubbing ? scrubIndex : index
+    }
+
+    private var sliderBinding: Binding<Double> {
+        Binding(
+            get: { Double(isScrubbing ? scrubIndex : index) },
+            set: { newValue in
+                let upper = max(source.pageCount - 1, 0)
+                let target = min(max(Int(newValue.rounded()), 0), upper)
+                scrubIndex = target
+                if isScrubbing {
+                    requestPreview(target)
+                } else {
+                    jumpTo(target)
+                }
+            }
+        )
     }
 
     private var bottomBar: some View {
@@ -152,20 +200,28 @@ struct PagedReader: View {
                 .foregroundStyle(.white)
 
             if source.pageCount > 1 {
-                RTLPageSlider(
-                    value: Double(displayIndex),
-                    maxValue: Double(source.pageCount - 1),
+                Slider(
+                    value: sliderBinding,
+                    in: 0...Double(source.pageCount - 1),
+                    step: 1,
                     onEditingChanged: { editing in
                         if editing {
-                            beginScrub()
+                            scrubIndex = index
+                            isScrubbing = true
+                            requestPreview(index)
                         } else {
-                            endScrub()
+                            previewVersion += 1
+                            let upper = max(source.pageCount - 1, 0)
+                            let target = min(max(scrubIndex, 0), upper)
+                            isScrubbing = false
+                            previewImage = nil
+                            jumpTo(target)
                         }
-                    },
-                    onChange: { newValue in
-                        updateScrub(newValue)
                     }
                 )
+                .tint(.white)
+                // 日漫从右往左：第 1 页在最右，越往左页数越大
+                .rotationEffect(.degrees(180))
             }
         }
         .padding(.horizontal, 16)
@@ -174,67 +230,6 @@ struct PagedReader: View {
         .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
-    }
-
-    private func beginScrub() {
-        scrubIndex = index
-        previewImage = nil
-        previewForIndex = -1
-        isScrubbing = true
-    }
-
-    private func updateScrub(_ rawValue: Double) {
-        let upper = max(source.pageCount - 1, 0)
-        let target = min(max(Int(rawValue.rounded()), 0), upper)
-        if !isScrubbing {
-            isScrubbing = true
-        }
-        if scrubIndex != target {
-            scrubIndex = target
-        }
-    }
-
-    private func endScrub() {
-        let upper = max(source.pageCount - 1, 0)
-        let target = min(max(scrubIndex, 0), upper)
-        isScrubbing = false
-        previewImage = nil
-        previewForIndex = -1
-        jumpTo(target)
-    }
-
-    @MainActor
-    private func loadScrubPreview(for pageIndex: Int) async {
-        guard pageIndex >= 0, pageIndex < source.pageCount else { return }
-        if let cached = images[pageIndex] {
-            previewImage = cached
-            previewForIndex = pageIndex
-            return
-        }
-        if previewForIndex == pageIndex, previewImage != nil {
-            return
-        }
-
-        // 快速拖动时先等一小会儿，避免为每个经过的页码都渲染预览
-        try? await Task.sleep(nanoseconds: 60_000_000)
-        guard !Task.isCancelled else { return }
-
-        let currentSource = source
-        let autoCrop = settings.autoCropEnabled
-        let viewport = CGSize(width: 720, height: 960)
-        let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            PageRenderer.render(
-                source: currentSource,
-                index: pageIndex,
-                autoCrop: autoCrop,
-                smoothing: false,
-                viewport: viewport
-            )
-        }.value
-
-        guard !Task.isCancelled else { return }
-        previewImage = loaded
-        previewForIndex = pageIndex
     }
 
     private func jumpTo(_ newIndex: Int) {
@@ -251,6 +246,9 @@ struct PagedReader: View {
         renderVersion += 1
         images = [:]
         loadingPages = []
+        previewVersion += 1
+        previewCache = [:]
+        previewImage = nil
         if !history.isMarkedRead(key: documentKey) {
             history.update(key: documentKey, index: index, total: source.pageCount)
         }

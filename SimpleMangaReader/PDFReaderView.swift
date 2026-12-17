@@ -17,10 +17,22 @@ final class PDFDocumentHandle: @unchecked Sendable {
 
 struct PDFReaderView: View {
     let pdfURL: URL
+    let startFromBeginning: Bool
+    let onReachEnd: (() -> Void)?
 
     @EnvironmentObject private var history: ReadingHistoryStore
     @State private var handle: PDFDocumentHandle?
     @State private var failedMessage: String?
+
+    init(
+        pdfURL: URL,
+        startFromBeginning: Bool = false,
+        onReachEnd: (() -> Void)? = nil
+    ) {
+        self.pdfURL = pdfURL
+        self.startFromBeginning = startFromBeginning
+        self.onReachEnd = onReachEnd
+    }
 
     var body: some View {
         Group {
@@ -28,7 +40,8 @@ struct PDFReaderView: View {
                 PagedReader(
                     source: .pdf(handle),
                     documentKey: pdfURL.standardizedFileURL.path,
-                    initialIndex: history.startIndex(for: pdfURL)
+                    initialIndex: startFromBeginning ? 0 : history.startIndex(for: pdfURL),
+                    onReachEnd: onReachEnd
                 )
             } else if let failedMessage {
                 ContentUnavailableView(
@@ -44,13 +57,6 @@ struct PDFReaderView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
-            }
-        }
-        .navigationTitle(pdfURL.deletingPathExtension().lastPathComponent)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsButton()
             }
         }
         .task(id: pdfURL) {

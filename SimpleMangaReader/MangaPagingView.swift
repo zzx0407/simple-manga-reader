@@ -10,6 +10,7 @@ struct MangaPagingView: UIViewRepresentable {
     let images: [Int: UIImage]
     @Binding var index: Int
     let onRequestAround: (Int) -> Void
+    let onReachEnd: (() -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -41,6 +42,8 @@ struct MangaPagingView: UIViewRepresentable {
         private var lastSize: CGSize = .zero
         private var lastPageCount: Int = 0
         private var syncedIndex: Int?
+        private var pulledPastEnd = false
+        private var didTriggerEnd = false
 
         init(_ parent: MangaPagingView) {
             self.parent = parent
@@ -141,16 +144,34 @@ struct MangaPagingView: UIViewRepresentable {
         // MARK: - UIScrollViewDelegate
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            pulledPastEnd = false
+            didTriggerEnd = false
             parent.onRequestAround(parent.index)
         }
 
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            guard parent.onReachEnd != nil, !didTriggerEnd else { return }
+            guard parent.index == parent.pageCount - 1 else { return }
+            let threshold = min(64, max(44, lastSize.width * 0.12))
+            if scrollView.contentOffset.x < -threshold {
+                pulledPastEnd = true
+            }
+        }
+
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if pulledPastEnd, parent.onReachEnd != nil {
+                pulledPastEnd = false
+                didTriggerEnd = true
+                parent.onReachEnd?()
+                return
+            }
             if !decelerate {
                 finishUserScroll(scrollView)
             }
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+            if didTriggerEnd { return }
             finishUserScroll(scrollView)
         }
 

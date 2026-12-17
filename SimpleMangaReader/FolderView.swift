@@ -18,6 +18,10 @@ struct FolderView: View {
 
     private let progressTint = Color(red: 0.93, green: 0.72, blue: 0.24)
 
+    private var volumeURLs: [URL] {
+        items.filter { !$0.isDirectory }.map { $0.url }
+    }
+
     var body: some View {
         Group {
             if let loadError {
@@ -40,21 +44,12 @@ struct FolderView: View {
                         } label: {
                             Label(item.name, systemImage: "folder.fill")
                         }
-                    } else if item.isPDF {
-                        NavigationLink {
-                            PDFReaderView(pdfURL: item.url)
-                        } label: {
-                            fileRow(item)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            fileActions(item)
-                        }
-                        .contextMenu {
-                            fileActions(item)
-                        }
                     } else {
                         NavigationLink {
-                            ZipReaderView(zipURL: item.url)
+                            VolumeReaderView(
+                                volumes: volumeURLs,
+                                startIndex: volumeURLs.firstIndex(of: item.url) ?? 0
+                            )
                         } label: {
                             fileRow(item)
                         }

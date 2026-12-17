@@ -2,8 +2,21 @@ import SwiftUI
 
 struct ZipReaderView: View {
     let zipURL: URL
+    let startFromBeginning: Bool
+    let onReachEnd: (() -> Void)?
+
     @StateObject private var model = ZipReaderModel()
     @EnvironmentObject private var history: ReadingHistoryStore
+
+    init(
+        zipURL: URL,
+        startFromBeginning: Bool = false,
+        onReachEnd: (() -> Void)? = nil
+    ) {
+        self.zipURL = zipURL
+        self.startFromBeginning = startFromBeginning
+        self.onReachEnd = onReachEnd
+    }
 
     var body: some View {
         Group {
@@ -26,15 +39,9 @@ struct ZipReaderView: View {
                 PagedReader(
                     source: .images(model.pageURLs),
                     documentKey: zipURL.standardizedFileURL.path,
-                    initialIndex: history.startIndex(for: zipURL)
+                    initialIndex: startFromBeginning ? 0 : history.startIndex(for: zipURL),
+                    onReachEnd: onReachEnd
                 )
-            }
-        }
-        .navigationTitle(zipURL.deletingPathExtension().lastPathComponent)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsButton()
             }
         }
         .task(id: zipURL) {
