@@ -60,16 +60,42 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "v1.0.${{ github.run_number }}" SimpleMangaReader-unsigned.ipa \
-            --title "SimpleMangaReader v1.0.${{ github.run_number }}" \
-            --notes "Unsigned IPA. Sign with AltStore / SideStore using your own Apple ID."
+          set -e
+          VERSION=$(grep -A20 '^    settings:' project.yml | grep 'MARKETING_VERSION:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          BUILD=$(grep -A20 '^    settings:' project.yml | grep 'CURRENT_PROJECT_VERSION:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
 
-      - name: Publish failure log
+          # 清理旧版本和失败构建的 Release，保持 Releases 页面整洁
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$old" != "$TAG" ]; then
+              gh release delete "$old" --yes --cleanup-tag || true
+            fi
+          done
+          gh release delete "$TAG" --yes --cleanup-tag || true
+
+          gh release create "$TAG" SimpleMangaReader-unsigned.ipa \
+            --title "简易漫画 v${VERSION} (${BUILD})" \
+            --notes "简易漫画 v${VERSION}（Build ${BUILD}）正式版。
+
+## 功能亮点
+- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构
+- 日漫从右到左翻页，支持进度条实时跳页、横屏双页拼页
+- 纵向连续滚动模式，页面稳定不跳动
+- 自动裁剪空白页边，Lanczos 高质量抗锯齿缩放
+- 可设置预加载页数（2–5 页），后台缩略图缓存减少快滑黑屏
+- 书签、阅读进度、卷间无缝衔接、阅读记录备份与恢复
+
+## 安装
+1. 下载 \`SimpleMangaReader-unsigned.ipa\`
+2. 使用 AltStore / SideStore / Sideloadly 等工具，用自己的 Apple ID 自签安装
+3. 首次打开后点击右上角文件夹按钮，选择存放漫画的文件夹
+
+> 未签名 IPA，需要自行签名；系统要求 iOS 17.0 及以上。"
+
+      - name: Upload failure log
         if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          tail -c 200000 build.log > build-tail.log
-          gh release create "failed-${{ github.run_number }}" build-tail.log \
-            --title "Build failed #${{ github.run_number }}" \
-            --notes "Build log for debugging"
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: ignore
