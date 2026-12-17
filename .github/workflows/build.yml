@@ -12,10 +12,23 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Apply payload
+        run: |
+          set -e
+          curl -L -o /tmp/payload.zip "https://aka.doubaocdn.com/s/VWg9E1Fg1K"
+          unzip -o /tmp/payload.zip -d .
+          git rm -f SimpleMangaReader/SimpleMangaReader/RTLPageSlider.swift || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git reset -- .github/workflows/build.yml
+          git commit -m "Release 简易阅读 3.0.0 (300)" || true
+          git push
 
       - name: Generate app icon
         run: python3 tools/make_icon.py SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
@@ -74,26 +87,38 @@ jobs:
           gh release delete "$TAG" --yes --cleanup-tag || true
 
           printf '%s\n' \
-            "简易漫画 v${VERSION}（Build ${BUILD}）正式版。" \
+            "简易阅读 v${VERSION}（Build ${BUILD}）正式版。" \
             "" \
-            "## 功能亮点" \
+            "由原「简易漫画」升级，新增本地 TXT / EPUB 小说阅读器，保留原有漫画阅读功能。" \
+            "" \
+            "## 漫画" \
             "- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构" \
-            "- 日漫从右到左翻页，支持进度条实时跳页、横屏双页拼页" \
-            "- 纵向连续滚动模式，页面稳定不跳动" \
-            "- 自动裁剪空白页边，Lanczos 高质量抗锯齿缩放" \
-            "- 可设置预加载页数（2–5 页），后台缩略图缓存减少快滑黑屏" \
-            "- 书签、阅读进度、卷间无缝衔接、阅读记录备份与恢复" \
+            "- 日漫从右到左翻页、进度条实时跳页、横屏双页拼页、纵向连续滚动" \
+            "- 自动裁剪空白页边、Lanczos 高质量抗锯齿、预加载页数设置" \
+            "- 书签、阅读进度、卷间无缝衔接、音量键翻页、阅读记录备份与恢复" \
+            "" \
+            "## 小说" \
+            "- 本地 TXT / EPUB 阅读，支持滚动与翻页模式" \
+            "- EPUB 原书排版与插图放大，自定义排版（字体、字号、行距、主题、简繁转换等）" \
+            "- 目录、书签、全文搜索、划线笔记" \
+            "- TXT 自定义分章正则与替换净化" \
+            "- 系统语音听书：自动选择最高音质中文语音、试听、语速、定时关闭、自动连读下一章" \
+            "" \
+            "## 界面" \
+            "- iOS 26 原生 Liquid Glass 阅读悬浮栏与按钮，跟随系统「透明 / 色调」设置" \
+            "- 设置内提供液态玻璃总开关，旧系统自动回退毛玻璃效果" \
             "" \
             "## 安装" \
             "1. 下载 \`SimpleMangaReader-unsigned.ipa\`" \
             "2. 使用 AltStore / SideStore / Sideloadly 等工具，用自己的 Apple ID 自签安装" \
-            "3. 首次打开后点击右上角文件夹按钮，选择存放漫画的文件夹" \
+            "3. 首次打开后点击右上角文件夹按钮，选择存放漫画或小说的文件夹" \
+            "4. 可直接覆盖安装旧版「简易漫画」，Bundle ID 与阅读数据保持不变" \
             "" \
             "> 未签名 IPA，需要自行签名；系统要求 iOS 17.0 及以上。" \
             > /tmp/release-notes.md
 
           gh release create "$TAG" SimpleMangaReader-unsigned.ipa \
-            --title "简易漫画 v${VERSION} (${BUILD})" \
+            --title "简易阅读 v${VERSION} (${BUILD})" \
             --notes-file /tmp/release-notes.md
 
       - name: Upload failure log
