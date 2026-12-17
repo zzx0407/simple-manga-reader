@@ -14,15 +14,6 @@ enum PageSource: Sendable {
         }
     }
 
-    /// 关闭“阅读时显示封面页”时跳过第 1 页。
-    func withoutCover() -> PageSource {
-        switch self {
-        case .images(let urls):
-            return .images(Array(urls.dropFirst()))
-        case .pdf(let handle):
-            return .pdf(PDFDocumentHandle(document: handle.document, pageOffset: handle.pageOffset + 1))
-        }
-    }
 }
 
 /// 日式漫画阅读器：从右到左翻页。
@@ -253,7 +244,8 @@ struct PagedReader: View {
                     },
                     onReachEnd: onReachEnd,
                     onReachStart: onReachStart,
-                    zoomEnabled: settings.zoomEnabled,
+                    doubleTapZoomEnabled: settings.doubleTapZoomEnabled,
+                    pinchZoomEnabled: settings.pinchZoomEnabled,
                     onTapZone: { zone in
                         handleTapZone(zone)
                     },
@@ -528,10 +520,16 @@ struct PagedReader: View {
     }
 
     private func handleZoomGesture(point: CGPoint, scale: CGFloat) {
-        guard settings.zoomEnabled, !isVerticalMode else { return }
+        guard !isVerticalMode else { return }
         let merged = displayImages
         guard let image = merged[currentSlot] else { return }
-        zoomRequest = ZoomRequest(image: image, focus: point, initialScale: scale)
+        zoomRequest = ZoomRequest(
+            image: image,
+            focus: point,
+            initialScale: scale,
+            doubleTapEnabled: settings.doubleTapZoomEnabled,
+            pinchEnabled: settings.pinchZoomEnabled
+        )
     }
 
     private func configureVolumeKeys(_ enabled: Bool) {

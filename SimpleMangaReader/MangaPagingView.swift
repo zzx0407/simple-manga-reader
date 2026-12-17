@@ -18,7 +18,8 @@ struct MangaPagingView: UIViewRepresentable {
     let onRequestAround: (Int) -> Void
     let onReachEnd: (() -> Void)?
     let onReachStart: (() -> Void)?
-    let zoomEnabled: Bool
+    let doubleTapZoomEnabled: Bool
+    let pinchZoomEnabled: Bool
     let onTapZone: (ReaderTapZone) -> Void
     let onZoomGesture: (CGPoint, CGFloat) -> Void
 
@@ -56,6 +57,8 @@ struct MangaPagingView: UIViewRepresentable {
         scrollView.addGestureRecognizer(doubleTap)
         scrollView.addGestureRecognizer(singleTap)
         scrollView.addGestureRecognizer(pinch)
+        context.coordinator.doubleTapRecognizer = doubleTap
+        context.coordinator.pinchRecognizer = pinch
 
         return scrollView
     }
@@ -76,6 +79,8 @@ struct MangaPagingView: UIViewRepresentable {
         private var didTriggerEnd = false
         private var didTriggerStart = false
         private var pinchTriggered = false
+        private weak var doubleTapRecognizer: UITapGestureRecognizer?
+        private weak var pinchRecognizer: UIPinchGestureRecognizer?
 
         init(_ parent: MangaPagingView) {
             self.parent = parent
@@ -86,6 +91,8 @@ struct MangaPagingView: UIViewRepresentable {
             self.scrollView = scrollView
             let size = parent.size
             guard size.width > 0, size.height > 0, parent.pageCount > 0 else { return }
+            doubleTapRecognizer?.isEnabled = parent.doubleTapZoomEnabled
+            pinchRecognizer?.isEnabled = parent.pinchZoomEnabled
 
             let layoutChanged = abs(size.width - lastSize.width) > 0.5
                 || abs(size.height - lastSize.height) > 0.5
@@ -116,6 +123,12 @@ struct MangaPagingView: UIViewRepresentable {
                 let target = offsetX(for: parent.index, size: size)
                 scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
                 syncedIndex = parent.index
+                // UIKit 首次布局时可能把 contentOffset 夹回上一页，布局完成后再校正一次
+                DispatchQueue.main.async { [weak scrollView] in
+                    guard let scrollView else { return }
+                    guard !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating else { return }
+                    scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
+                }
                 return
             }
 
@@ -124,6 +137,12 @@ struct MangaPagingView: UIViewRepresentable {
                 syncedIndex = parent.index
                 let target = offsetX(for: parent.index, size: size)
                 scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
+            } else if !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating {
+                // 防止首次打开时偏移量被系统少算一页：静置状态下发现偏移与当前页不符就校正
+                let expected = offsetX(for: parent.index, size: size)
+                if abs(scrollView.contentOffset.x - expected) > max(1, size.width * 0.25) {
+                    scrollView.setContentOffset(CGPoint(x: expected, y: 0), animated: false)
+                }
             }
         }
 
@@ -196,13 +215,13 @@ struct MangaPagingView: UIViewRepresentable {
         }
 
         @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-            guard parent.zoomEnabled, let pageView = pageViews[parent.index] else { return }
+            guard parent.doubleTapZoomEnabled, let pageView = pageViews[parent.index] else { return }
             let point = gesture.location(in: pageView)
             parent.onZoomGesture(point, 2.5)
         }
 
         @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-            guard parent.zoomEnabled else { return }
+            guard parent.pinchZoomEnabled else { return }
             if gesture.state == .began {
                 pinchTriggered = false
             }
