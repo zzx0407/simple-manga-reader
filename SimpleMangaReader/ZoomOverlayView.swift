@@ -7,8 +7,22 @@ struct ZoomRequest: Identifiable {
     /// 双击/捏合位置，坐标相对于整页视图（与全屏视图坐标一致）。
     let focus: CGPoint
     let initialScale: CGFloat
-    let doubleTapEnabled: Bool = true
-    let pinchEnabled: Bool = true
+    let doubleTapEnabled: Bool
+    let pinchEnabled: Bool
+
+    init(
+        image: UIImage,
+        focus: CGPoint,
+        initialScale: CGFloat,
+        doubleTapEnabled: Bool = true,
+        pinchEnabled: Bool = true
+    ) {
+        self.image = image
+        self.focus = focus
+        self.initialScale = initialScale
+        self.doubleTapEnabled = doubleTapEnabled
+        self.pinchEnabled = pinchEnabled
+    }
 }
 
 /// 双击或捏合后弹出的缩放查看层：支持双指缩放、拖动，双击在 1x 与 2.5x 间切换。

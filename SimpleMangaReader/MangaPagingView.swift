@@ -79,8 +79,8 @@ struct MangaPagingView: UIViewRepresentable {
         private var didTriggerEnd = false
         private var didTriggerStart = false
         private var pinchTriggered = false
-        private weak var doubleTapRecognizer: UITapGestureRecognizer?
-        private weak var pinchRecognizer: UIPinchGestureRecognizer?
+        weak var doubleTapRecognizer: UITapGestureRecognizer?
+        weak var pinchRecognizer: UIPinchGestureRecognizer?
 
         init(_ parent: MangaPagingView) {
             self.parent = parent
