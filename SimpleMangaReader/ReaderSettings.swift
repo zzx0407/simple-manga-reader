@@ -29,12 +29,20 @@ final class ReaderSettings: ObservableObject {
     @Published var keepScreenOn: Bool {
         didSet { defaults.set(keepScreenOn, forKey: Keys.keepScreenOn) }
     }
+    // 旧版开关保留仅用于兼容旧安装的数据；封面始终作为正文第一页显示，不再提供关闭入口
     @Published var showCoverPage: Bool {
         didSet { defaults.set(showCoverPage, forKey: Keys.showCoverPage) }
     }
     @Published var bookmarksEnabled: Bool {
         didSet { defaults.set(bookmarksEnabled, forKey: Keys.bookmarksEnabled) }
     }
+    @Published var doubleTapZoomEnabled: Bool {
+        didSet { defaults.set(doubleTapZoomEnabled, forKey: Keys.doubleTapZoomEnabled) }
+    }
+    @Published var pinchZoomEnabled: Bool {
+        didSet { defaults.set(pinchZoomEnabled, forKey: Keys.pinchZoomEnabled) }
+    }
+    // 旧版合并开关，保留属性避免旧代码编译失败
     @Published var zoomEnabled: Bool {
         didSet { defaults.set(zoomEnabled, forKey: Keys.zoomEnabled) }
     }
@@ -89,6 +97,8 @@ final class ReaderSettings: ObservableObject {
         static let keepScreenOn = "SimpleMangaReader.keepScreenOn"
         static let showCoverPage = "SimpleMangaReader.showCoverPage"
         static let bookmarksEnabled = "SimpleMangaReader.bookmarksEnabled"
+        static let doubleTapZoomEnabled = "SimpleMangaReader.doubleTapZoomEnabled"
+        static let pinchZoomEnabled = "SimpleMangaReader.pinchZoomEnabled"
         static let zoomEnabled = "SimpleMangaReader.zoomEnabled"
         static let tapZonesEnabled = "SimpleMangaReader.tapZonesEnabled"
         static let tapLeftAction = "SimpleMangaReader.tapLeftAction"
@@ -111,6 +121,8 @@ final class ReaderSettings: ObservableObject {
         keepScreenOn = defaults.object(forKey: Keys.keepScreenOn) as? Bool ?? true
         showCoverPage = defaults.object(forKey: Keys.showCoverPage) as? Bool ?? true
         bookmarksEnabled = defaults.object(forKey: Keys.bookmarksEnabled) as? Bool ?? true
+        doubleTapZoomEnabled = defaults.object(forKey: Keys.doubleTapZoomEnabled) as? Bool ?? true
+        pinchZoomEnabled = defaults.object(forKey: Keys.pinchZoomEnabled) as? Bool ?? true
         zoomEnabled = defaults.object(forKey: Keys.zoomEnabled) as? Bool ?? true
         tapZonesEnabled = defaults.object(forKey: Keys.tapZonesEnabled) as? Bool ?? true
         let leftRaw = defaults.string(forKey: Keys.tapLeftAction) ?? TapPageAction.next.rawValue

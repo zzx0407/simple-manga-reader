@@ -7,6 +7,8 @@ struct ZoomRequest: Identifiable {
     /// 双击/捏合位置，坐标相对于整页视图（与全屏视图坐标一致）。
     let focus: CGPoint
     let initialScale: CGFloat
+    let doubleTapEnabled: Bool = true
+    let pinchEnabled: Bool = true
 }
 
 /// 双击或捏合后弹出的缩放查看层：支持双指缩放、拖动，双击在 1x 与 2.5x 间切换。
@@ -74,14 +76,19 @@ private struct ZoomableImageView: UIViewRepresentable {
             imageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor)
         ])
 
-        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        scrollView.addGestureRecognizer(doubleTap)
+        scrollView.pinchGestureRecognizer?.isEnabled = request.pinchEnabled
+
+        if request.doubleTapEnabled {
+            let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+            doubleTap.numberOfTapsRequired = 2
+            scrollView.addGestureRecognizer(doubleTap)
+        }
 
         return scrollView
     }
 
     func updateUIView(_ scrollView: UIScrollView, context: Context) {
+        scrollView.pinchGestureRecognizer?.isEnabled = request.pinchEnabled
         context.coordinator.applyInitialZoomIfNeeded(in: scrollView)
     }
 

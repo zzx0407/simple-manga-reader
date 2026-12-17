@@ -30,7 +30,6 @@ struct PDFReaderView: View {
     let onReachEnd: (() -> Void)?
 
     @EnvironmentObject private var history: ReadingHistoryStore
-    @EnvironmentObject private var settings: ReaderSettings
     @State private var handle: PDFDocumentHandle?
     @State private var failedMessage: String?
 
@@ -52,17 +51,15 @@ struct PDFReaderView: View {
         Group {
             if let handle {
                 let raw: PageSource = .pdf(handle)
-                let source = settings.showCoverPage ? raw : raw.withoutCover()
-                if source.pageCount > 0 {
+                if raw.pageCount > 0 {
                     PagedReader(
-                        source: source,
+                        source: raw,
                         documentKey: pdfURL.standardizedFileURL.path,
                         initialIndex: startAtSaved ? (history.resumeIndex(for: pdfURL) ?? 0) : 0,
                         controlsHidden: $controlsHidden,
                         onReachStart: onReachStart,
                         onReachEnd: onReachEnd
                     )
-                    .id("\(pdfURL.standardizedFileURL.path)-\(settings.showCoverPage)")
                 } else {
                     ContentUnavailableView(
                         "没有可显示的页面",

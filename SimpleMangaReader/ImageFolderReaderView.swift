@@ -9,7 +9,6 @@ struct ImageFolderReaderView: View {
 
     @StateObject private var model = ImageFolderReaderModel()
     @EnvironmentObject private var history: ReadingHistoryStore
-    @EnvironmentObject private var settings: ReaderSettings
 
     init(
         folderURL: URL,
@@ -43,17 +42,14 @@ struct ImageFolderReaderView: View {
                     description: Text(message)
                 )
             case .loaded:
-                let raw: PageSource = .images(model.pageURLs)
-                let source = settings.showCoverPage ? raw : raw.withoutCover()
                 PagedReader(
-                    source: source,
+                    source: .images(model.pageURLs),
                     documentKey: folderURL.standardizedFileURL.path,
                     initialIndex: startAtSaved ? (history.resumeIndex(for: folderURL) ?? 0) : 0,
                     controlsHidden: $controlsHidden,
                     onReachStart: onReachStart,
                     onReachEnd: onReachEnd
                 )
-                .id("\(folderURL.standardizedFileURL.path)-\(settings.showCoverPage)")
             }
         }
         .task(id: folderURL) {

@@ -10,7 +10,6 @@ struct ZipReaderView: View {
 
     @StateObject private var model = ZipReaderModel()
     @EnvironmentObject private var history: ReadingHistoryStore
-    @EnvironmentObject private var settings: ReaderSettings
 
     init(
         zipURL: URL,
@@ -46,17 +45,14 @@ struct ZipReaderView: View {
                     description: Text(message)
                 )
             case .loaded:
-                let raw: PageSource = .images(model.pageURLs)
-                let source = settings.showCoverPage ? raw : raw.withoutCover()
                 PagedReader(
-                    source: source,
+                    source: .images(model.pageURLs),
                     documentKey: zipURL.standardizedFileURL.path,
                     initialIndex: startAtSaved ? (history.resumeIndex(for: zipURL) ?? 0) : 0,
                     controlsHidden: $controlsHidden,
                     onReachStart: onReachStart,
                     onReachEnd: onReachEnd
                 )
-                .id("\(zipURL.standardizedFileURL.path)-\(settings.showCoverPage)")
             }
         }
         .task(id: zipURL) {

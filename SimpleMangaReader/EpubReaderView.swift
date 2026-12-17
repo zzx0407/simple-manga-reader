@@ -9,7 +9,6 @@ struct EpubReaderView: View {
 
     @StateObject private var model = EpubReaderModel()
     @EnvironmentObject private var history: ReadingHistoryStore
-    @EnvironmentObject private var settings: ReaderSettings
 
     init(
         epubURL: URL,
@@ -43,17 +42,14 @@ struct EpubReaderView: View {
                     description: Text(message)
                 )
             case .loaded:
-                let raw: PageSource = .images(model.pageURLs)
-                let source = settings.showCoverPage ? raw : raw.withoutCover()
                 PagedReader(
-                    source: source,
+                    source: .images(model.pageURLs),
                     documentKey: epubURL.standardizedFileURL.path,
                     initialIndex: startAtSaved ? (history.resumeIndex(for: epubURL) ?? 0) : 0,
                     controlsHidden: $controlsHidden,
                     onReachStart: onReachStart,
                     onReachEnd: onReachEnd
                 )
-                .id("\(epubURL.standardizedFileURL.path)-\(settings.showCoverPage)")
             }
         }
         .task(id: epubURL) {

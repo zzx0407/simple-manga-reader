@@ -19,13 +19,13 @@ struct SettingsView: View {
                     Toggle("自动裁剪空白页边", isOn: $settings.autoCropEnabled)
                     Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
                     Toggle("阅读时保持屏幕常亮", isOn: $settings.keepScreenOn)
-                    Toggle("阅读时显示封面页", isOn: $settings.showCoverPage)
-                    Toggle("双击/双指缩放", isOn: $settings.zoomEnabled)
+                    Toggle("双击缩放", isOn: $settings.doubleTapZoomEnabled)
+                    Toggle("两指捏合缩放", isOn: $settings.pinchZoomEnabled)
                     Toggle("书签", isOn: $settings.bookmarksEnabled)
                 } header: {
                     Text("阅读")
                 } footer: {
-                    Text("“阅读时显示封面页”关闭后会跳过第 1 页封面；裁边和抗锯齿会稍微影响加载速度。")
+                    Text("双击缩放和两指缩放可以分别开关；裁边和抗锯齿会稍微影响加载速度。")
                 }
 
                 Section {
