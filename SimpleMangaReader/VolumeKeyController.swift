@@ -44,6 +44,7 @@ final class VolumeKeyController: NSObject, ObservableObject {
             let oldValue = change.oldValue
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.isRunning, !self.isAdjusting else { return }
+                self.ensureHiddenVolumeViewAttached()
                 guard let newValue else { return }
                 let old = oldValue ?? self.baseline
                 let delta = newValue - old
@@ -61,6 +62,7 @@ final class VolumeKeyController: NSObject, ObservableObject {
         // 等 MPVolumeView 的滑块子视图布局完成后再确认一次基准音量
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self, self.isRunning else { return }
+            self.ensureHiddenVolumeViewAttached()
             self.setAdjusting()
             self.setSystemVolume(self.baseline)
         }
@@ -128,15 +130,33 @@ final class VolumeKeyController: NSObject, ObservableObject {
             }
             return
         }
-        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 1, height: 1))
-        view.alpha = 0.012
+        // 放在窗口中间（1×1 点、极低透明度），确保在屏幕可见区域内，系统才会认这个音量视图并隐藏 HUD
+        let view = MPVolumeView(frame: CGRect(
+            x: window.bounds.midX,
+            y: window.bounds.midY,
+            width: 1,
+            height: 1
+        ))
+        view.alpha = 0.02
         view.isUserInteractionEnabled = false
         view.clipsToBounds = true
+        view.showsVolumeSlider = true
         view.backgroundColor = .clear
         window.addSubview(view)
+        window.bringSubviewToFront(view)
         volumeView = view
         setAdjusting()
         setSystemVolume(baseline)
+    }
+
+    private func ensureHiddenVolumeViewAttached() {
+        guard isRunning else { return }
+        guard let window = Self.activeWindow() else { return }
+        if volumeView == nil || volumeView?.superview == nil || volumeView?.window !== window {
+            volumeView?.removeFromSuperview()
+            volumeView = nil
+            installHiddenVolumeView()
+        }
     }
 
     private static func activeWindow() -> UIWindow? {
@@ -167,7 +187,7 @@ final class VolumeKeyController: NSObject, ObservableObject {
     private func setSystemVolume(_ value: Float) {
         let clamped = max(0, min(1, value))
         guard let slider = volumeView?.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        // 只改 slider.value；sendActions 会触发系统的音量弹窗，不能调用
         slider.value = clamped
-        slider.sendActions(for: .touchUpInside)
     }
 }

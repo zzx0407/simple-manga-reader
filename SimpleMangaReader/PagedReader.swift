@@ -36,9 +36,13 @@ struct PagedReader: View {
     @State private var images: [Int: UIImage] = [:]
     @State private var fastImages: [Int: UIImage] = [:]
     @State private var loadingSlots: Set<Int> = []
-    @State private var fastLoadingSlots: Set<Int> = []
     @State private var renderVersion = 0
     @State private var fastVersion = 0
+    // 拖动进度条时的低清图渲染：同一时间只渲染一张，拖动中只保留最新目标
+    @State private var fastRenderInFlight = false
+    @State private var fastPendingSlot: Int?
+    @State private var fastCacheOrder: [Int] = []
+    @State private var fastActiveToken = 0
 
     // 进度条拖动
     @State private var isScrubbing = false
@@ -195,6 +199,9 @@ struct PagedReader: View {
             resumeBannerDismissed = true
             history.update(key: documentKey, index: primaryRawPage, total: source.pageCount)
             loadAroundSlot(newSlot)
+            if images[newSlot] == nil {
+                ensureFastLoaded(newSlot)
+            }
         }
         .onChange(of: settings.volumeKeysEnabled) { _, enabled in
             configureVolumeKeys(enabled && !isVerticalMode)
@@ -437,13 +444,8 @@ struct PagedReader: View {
             currentSlot = target
         }
         guard targetChanged || fastImages[target] == nil else { return }
-        // 拖动过程中只保留最新目标的低清图，丢弃过时的后台结果，避免越拖越卡
+        // 拖动过程中同一时间只渲染一张；正在渲染的旧任务结束后立刻接着渲染最新目标
         fastVersion += 1
-        fastLoadingSlots.removeAll()
-        let keep = (target - 1)...(target + 1)
-        for key in Array(fastImages.keys) where !keep.contains(key) || images[key] != nil {
-            fastImages.removeValue(forKey: key)
-        }
         ensureFastLoaded(target)
     }
 
@@ -453,10 +455,13 @@ struct PagedReader: View {
         isScrubbing = false
         if currentSlot != target {
             currentSlot = target
+            // onChange 会负责更新进度和全清图；这里先补一张低清图，避免松手后黑屏等待
+            ensureFastLoaded(target)
         } else if slotCount > 0 {
             resumeBannerDismissed = true
             history.update(key: documentKey, index: primaryRawPage, total: source.pageCount)
             loadAroundSlot(target)
+            ensureFastLoaded(target)
         }
     }
 
@@ -616,10 +621,13 @@ struct PagedReader: View {
     private func prepareForDisplay() async {
         renderVersion += 1
         fastVersion += 1
+        fastActiveToken += 1
         images = [:]
         fastImages = [:]
+        fastCacheOrder = []
+        fastPendingSlot = nil
+        fastRenderInFlight = false
         loadingSlots = []
-        fastLoadingSlots = []
         zoomRequest = nil
         guard !slots.isEmpty else { return }
         currentSlot = min(max(currentSlot, 0), slots.count - 1)
@@ -642,9 +650,11 @@ struct PagedReader: View {
         for key in Array(images.keys) where !kept.contains(key) {
             images.removeValue(forKey: key)
         }
-        for key in Array(fastImages.keys) where images[key] != nil || !kept.contains(key) {
+        for key in Array(fastImages.keys) where images[key] != nil {
             fastImages.removeValue(forKey: key)
+            fastCacheOrder.removeAll { $0 == key }
         }
+        trimFastCache()
     }
 
     private func ensureLoaded(_ slot: Int) {
@@ -676,22 +686,42 @@ struct PagedReader: View {
             if let loaded {
                 images[slot] = loaded
                 fastImages.removeValue(forKey: slot)
+                fastCacheOrder.removeAll { $0 == slot }
             }
         }
     }
 
     private func ensureFastLoaded(_ slot: Int) {
         guard slot >= 0, slot < slots.count else { return }
-        guard images[slot] == nil, fastImages[slot] == nil, !fastLoadingSlots.contains(slot) else { return }
-        fastLoadingSlots.insert(slot)
+        guard images[slot] == nil, fastImages[slot] == nil else { return }
+        fastPendingSlot = slot
+        if !fastRenderInFlight {
+            startFastRenderIfNeeded()
+        }
+    }
 
+    /// 一次只跑一个低清渲染任务；拖动时更新的最新目标会等当前任务结束后再渲染。
+    private func startFastRenderIfNeeded() {
+        guard !fastRenderInFlight, let slot = fastPendingSlot else { return }
+        guard slot >= 0, slot < slots.count else {
+            fastPendingSlot = nil
+            return
+        }
+        guard images[slot] == nil, fastImages[slot] == nil else {
+            fastPendingSlot = nil
+            return
+        }
+        fastPendingSlot = nil
+        fastRenderInFlight = true
+        fastActiveToken += 1
+        let token = fastActiveToken
         let version = fastVersion
         let pages = slots[slot]
         let source = source
         let autoCrop = settings.autoCropEnabled
         let spread = effectiveSpread
         let full = viewportSize()
-        let viewport = CGSize(width: max(full.width * 0.58, 1), height: max(full.height * 0.58, 1))
+        let viewport = CGSize(width: max(full.width * 0.42, 1), height: max(full.height * 0.42, 1))
 
         Task {
             let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -704,11 +734,33 @@ struct PagedReader: View {
                     spread: spread
                 )
             }.value
-            guard fastVersion == version else { return }
-            fastLoadingSlots.remove(slot)
-            if let loaded {
-                fastImages[slot] = loaded
+            guard fastActiveToken == token else { return }
+            fastRenderInFlight = false
+            if fastVersion == version, let loaded, images[slot] == nil, fastImages[slot] == nil {
+                storeFastImage(loaded, for: slot)
             }
+            startFastRenderIfNeeded()
+        }
+    }
+
+    private func storeFastImage(_ image: UIImage, for slot: Int) {
+        fastImages[slot] = image
+        fastCacheOrder.removeAll { $0 == slot }
+        fastCacheOrder.append(slot)
+        trimFastCache()
+    }
+
+    private func trimFastCache() {
+        let limit = 12
+        while fastCacheOrder.count > limit {
+            let evicted = fastCacheOrder.removeFirst()
+            if images[evicted] == nil {
+                fastImages.removeValue(forKey: evicted)
+            }
+        }
+        // 清掉已经不在缓存顺序里的孤立项
+        for key in Array(fastImages.keys) where !fastCacheOrder.contains(key) {
+            fastImages.removeValue(forKey: key)
         }
     }
 
