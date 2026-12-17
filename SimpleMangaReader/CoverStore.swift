@@ -125,10 +125,13 @@ final class CoverStore: ObservableObject {
            let image = downsampledImage(from: data, maxPixel: 300) {
             return image
         }
-        guard let first = entries
-            .filter { MangaFileOrder.imageExtensions.contains(($0.path as NSString).pathExtension.lowercased()) }
-            .min(by: { MangaFileOrder.comparePaths($0.path, $1.path) == .orderedAscending }),
-              let data = extractData(archive: archive, entry: first) else { return nil }
+        let imageEntries: [Entry] = entries.filter { entry in
+            let ext = (entry.path as NSString).pathExtension.lowercased()
+            return MangaFileOrder.imageExtensions.contains(ext)
+        }
+        guard let first = imageEntries.min(by: { a, b in
+            MangaFileOrder.comparePaths(a.path, b.path) == .orderedAscending
+        }), let data = extractData(archive: archive, entry: first) else { return nil }
         return downsampledImage(from: data, maxPixel: 300)
     }
 
@@ -151,7 +154,7 @@ final class CoverStore: ObservableObject {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceCreateThumbnailMaxPixelSize: maxPixel,
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
