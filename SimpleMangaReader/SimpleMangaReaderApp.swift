@@ -3,11 +3,15 @@ import SwiftUI
 @main
 struct SimpleMangaReaderApp: App {
     @StateObject private var settings = ReaderSettings()
+    @StateObject private var history = ReadingHistoryStore()
+    @StateObject private var covers = CoverStore()
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(settings)
+                .environmentObject(history)
+                .environmentObject(covers)
         }
     }
 }

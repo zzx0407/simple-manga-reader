@@ -18,13 +18,18 @@ final class PDFDocumentHandle: @unchecked Sendable {
 struct PDFReaderView: View {
     let pdfURL: URL
 
+    @EnvironmentObject private var history: ReadingHistoryStore
     @State private var handle: PDFDocumentHandle?
     @State private var failedMessage: String?
 
     var body: some View {
         Group {
             if let handle {
-                PagedReader(source: .pdf(handle))
+                PagedReader(
+                    source: .pdf(handle),
+                    documentKey: pdfURL.standardizedFileURL.path,
+                    initialIndex: history.startIndex(for: pdfURL)
+                )
             } else if let failedMessage {
                 ContentUnavailableView(
                     "打不开这个 PDF",

@@ -12,8 +12,11 @@ struct FolderItem: Identifiable, Hashable {
 struct FolderView: View {
     let url: URL
 
+    @EnvironmentObject private var history: ReadingHistoryStore
     @State private var items: [FolderItem] = []
     @State private var loadError: String?
+
+    private let progressTint = Color(red: 0.93, green: 0.72, blue: 0.24)
 
     var body: some View {
         Group {
@@ -41,13 +44,13 @@ struct FolderView: View {
                         NavigationLink {
                             PDFReaderView(pdfURL: item.url)
                         } label: {
-                            Label(item.name, systemImage: "doc.richtext")
+                            fileRow(item)
                         }
                     } else {
                         NavigationLink {
                             ZipReaderView(zipURL: item.url)
                         } label: {
-                            Label(item.name, systemImage: "doc.zipper")
+                            fileRow(item)
                         }
                     }
                 }
@@ -64,6 +67,35 @@ struct FolderView: View {
         .task(id: url) {
             load()
         }
+    }
+
+    private func fileRow(_ item: FolderItem) -> some View {
+        HStack(spacing: 12) {
+            CoverThumbnail(url: item.url, isPDF: item.isPDF)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.name)
+                    .font(.body)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                if let record = history.record(for: item.url) {
+                    Text("\(record.percent)%")
+                        .font(.footnote.monospacedDigit())
+                        .foregroundStyle(.secondary)
+
+                    ProgressView(value: Double(record.percent), total: 100)
+                        .progressViewStyle(.linear)
+                        .tint(progressTint)
+                } else {
+                    Text(item.isPDF ? "PDF" : "ZIP")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 3)
     }
 
     private func load() {
@@ -98,6 +130,35 @@ struct FolderView: View {
         } catch {
             loadError = error.localizedDescription
             items = []
+        }
+    }
+}
+
+struct CoverThumbnail: View {
+    let url: URL
+    let isPDF: Bool
+
+    @EnvironmentObject private var covers: CoverStore
+
+    var body: some View {
+        Group {
+            if let image = covers.image(for: url) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    Color(.secondarySystemFill)
+                    Image(systemName: isPDF ? "doc.richtext" : "book.closed")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 46, height: 62)
+        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .onAppear {
+            covers.loadCover(for: url)
         }
     }
 }

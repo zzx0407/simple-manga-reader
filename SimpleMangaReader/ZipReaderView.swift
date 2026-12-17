@@ -3,6 +3,7 @@ import SwiftUI
 struct ZipReaderView: View {
     let zipURL: URL
     @StateObject private var model = ZipReaderModel()
+    @EnvironmentObject private var history: ReadingHistoryStore
 
     var body: some View {
         Group {
@@ -22,7 +23,11 @@ struct ZipReaderView: View {
                     description: Text(message)
                 )
             case .loaded:
-                PagedReader(source: .images(model.pageURLs))
+                PagedReader(
+                    source: .images(model.pageURLs),
+                    documentKey: zipURL.standardizedFileURL.path,
+                    initialIndex: history.startIndex(for: zipURL)
+                )
             }
         }
         .navigationTitle(zipURL.deletingPathExtension().lastPathComponent)
