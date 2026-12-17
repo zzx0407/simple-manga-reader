@@ -64,7 +64,7 @@ struct PDFReaderView: View {
                     ContentUnavailableView(
                         "没有可显示的页面",
                         systemImage: "doc",
-                        description: Text("关闭“阅读时显示封面页”后没有剩余页面")
+                        description: Text("这个 PDF 没有页面")
                     )
                 }
             } else if let failedMessage {

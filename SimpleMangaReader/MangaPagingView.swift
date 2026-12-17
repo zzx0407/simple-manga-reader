@@ -20,6 +20,7 @@ struct MangaPagingView: UIViewRepresentable {
     let onReachStart: (() -> Void)?
     let doubleTapZoomEnabled: Bool
     let pinchZoomEnabled: Bool
+    let animatePaging: Bool
     let onTapZone: (ReaderTapZone) -> Void
     let onZoomGesture: (CGPoint, CGFloat) -> Void
 
@@ -79,6 +80,7 @@ struct MangaPagingView: UIViewRepresentable {
         private var didTriggerEnd = false
         private var didTriggerStart = false
         private var pinchTriggered = false
+        private var isAnimatingProgrammaticScroll = false
         weak var doubleTapRecognizer: UITapGestureRecognizer?
         weak var pinchRecognizer: UIPinchGestureRecognizer?
 
@@ -120,6 +122,7 @@ struct MangaPagingView: UIViewRepresentable {
             syncImages(scrollView: scrollView)
 
             if layoutChanged {
+                isAnimatingProgrammaticScroll = false
                 let target = offsetX(for: parent.index, size: size)
                 scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
                 syncedIndex = parent.index
@@ -132,12 +135,24 @@ struct MangaPagingView: UIViewRepresentable {
                 return
             }
 
-            // SwiftUI 侧改了页码（拖动底部进度条、音量键、点击翻页等）：直接跳到目标页
+            // SwiftUI 侧改了页码（拖动底部进度条、音量键、点击翻页等）：跳到目标页；
+            // 相邻页且不是进度条拖动时使用平滑滚动动画
             if syncedIndex != parent.index {
+                let oldIndex = syncedIndex ?? parent.index
                 syncedIndex = parent.index
                 let target = offsetX(for: parent.index, size: size)
-                scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
-            } else if !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating {
+                let isAdjacent = abs(parent.index - oldIndex) == 1
+                let shouldAnimate = parent.animatePaging && isAdjacent
+                    && abs(scrollView.contentOffset.x - target) > 1
+                if shouldAnimate {
+                    isAnimatingProgrammaticScroll = true
+                    scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: true)
+                } else {
+                    isAnimatingProgrammaticScroll = false
+                    scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
+                }
+            } else if !isAnimatingProgrammaticScroll,
+                      !scrollView.isTracking, !scrollView.isDragging, !scrollView.isDecelerating {
                 // 防止首次打开时偏移量被系统少算一页：静置状态下发现偏移与当前页不符就校正
                 let expected = offsetX(for: parent.index, size: size)
                 if abs(scrollView.contentOffset.x - expected) > max(1, size.width * 0.25) {
@@ -237,6 +252,7 @@ struct MangaPagingView: UIViewRepresentable {
         // MARK: - UIScrollViewDelegate
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            isAnimatingProgrammaticScroll = false
             pulledPastEnd = false
             pulledPastStart = false
             didTriggerEnd = false
@@ -281,6 +297,10 @@ struct MangaPagingView: UIViewRepresentable {
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
             if didTriggerEnd || didTriggerStart { return }
             finishUserScroll(scrollView)
+        }
+
+        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+            isAnimatingProgrammaticScroll = false
         }
 
         private func finishUserScroll(_ scrollView: UIScrollView) {

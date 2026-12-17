@@ -174,14 +174,6 @@ struct PagedReader: View {
                 pagedContent
             }
 
-            if settings.volumeKeysEnabled, !isVerticalMode {
-                VolumeKeyInterceptorView(controller: volumeKeys)
-                    .frame(width: 44, height: 44)
-                    .opacity(0.02)
-                    .allowsHitTesting(false)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-
             if let zoomRequest {
                 ZoomOverlayView(request: zoomRequest) {
                     self.zoomRequest = nil
@@ -246,6 +238,7 @@ struct PagedReader: View {
                     onReachStart: onReachStart,
                     doubleTapZoomEnabled: settings.doubleTapZoomEnabled,
                     pinchZoomEnabled: settings.pinchZoomEnabled,
+                    animatePaging: !isScrubbing,
                     onTapZone: { zone in
                         handleTapZone(zone)
                     },
