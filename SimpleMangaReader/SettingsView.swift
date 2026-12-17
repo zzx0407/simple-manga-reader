@@ -1,22 +1,90 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: ReaderSettings
+    @EnvironmentObject private var history: ReadingHistoryStore
+    @EnvironmentObject private var bookmarks: BookmarkStore
     @Environment(\.dismiss) private var dismiss
+
+    @State private var showExporter = false
+    @State private var showImporter = false
+    @State private var exportDocument: ReaderBackupDocument?
+    @State private var backupMessage: String?
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     Toggle("自动裁剪空白页边", isOn: $settings.autoCropEnabled)
+                    Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
+                    Toggle("阅读时保持屏幕常亮", isOn: $settings.keepScreenOn)
+                    Toggle("阅读时显示封面页", isOn: $settings.showCoverPage)
+                    Toggle("双击/双指缩放", isOn: $settings.zoomEnabled)
+                    Toggle("书签", isOn: $settings.bookmarksEnabled)
+                } header: {
+                    Text("阅读")
                 } footer: {
-                    Text("自动识别并裁掉页面四周的纯色空白边，白边、黑边和彩色页都会处理。")
+                    Text("“阅读时显示封面页”关闭后会跳过第 1 页封面；裁边和抗锯齿会稍微影响加载速度。")
                 }
 
                 Section {
-                    Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
+                    Toggle("点击屏幕翻页", isOn: $settings.tapZonesEnabled)
+                    Picker("点按左侧", selection: $settings.tapLeftAction) {
+                        ForEach(TapPageAction.allCases) { action in
+                            Text(action.label).tag(action)
+                        }
+                    }
+                    .disabled(!settings.tapZonesEnabled)
+                    Picker("点按右侧", selection: $settings.tapRightAction) {
+                        ForEach(TapPageAction.allCases) { action in
+                            Text(action.label).tag(action)
+                        }
+                    }
+                    .disabled(!settings.tapZonesEnabled)
+                    Toggle("音量键翻页（上=上一页，下=下一页）", isOn: $settings.volumeKeysEnabled)
+                    Toggle("拖动进度条实时跳页", isOn: $settings.liveSliderScrub)
+                    Toggle("横屏双页拼页按钮", isOn: $settings.doublePageEnabled)
+                    Toggle("纵向连续滚动按钮", isOn: $settings.verticalScrollEnabled)
+                } header: {
+                    Text("翻页与操作")
                 } footer: {
-                    Text("把扫描页缩小到屏幕尺寸时使用 Lanczos 重采样，减轻网点产生的摩尔纹。")
+                    Text("点按中间区域会显示/隐藏顶部和底部栏。音量键翻页默认关闭，开启后会占用音频会话，可能影响同时播放的音乐。")
+                }
+
+                Section {
+                    Toggle("无缝切到下一卷", isOn: $settings.seamlessNextVolume)
+                    Toggle("无缝切到上一卷", isOn: $settings.seamlessPreviousVolume)
+                    Toggle("切卷提示震动", isOn: $settings.hapticsEnabled)
+                } header: {
+                    Text("卷间衔接")
+                } footer: {
+                    Text("最后一页继续往下一页方向滑进入下一卷并从第 1 页封面开始；第一页继续往上一页方向滑回到上一卷上次读到的页。")
+                }
+
+                Section {
+                    Toggle("列表显示封面缩略图", isOn: $settings.showListCovers)
+                    Toggle("列表显示阅读进度", isOn: $settings.showProgressInList)
+                } header: {
+                    Text("书库与列表")
+                }
+
+                Section {
+                    Button {
+                        prepareExport()
+                        showExporter = true
+                    } label: {
+                        Label("导出阅读记录备份", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        showImporter = true
+                    } label: {
+                        Label("从备份恢复阅读记录", systemImage: "square.and.arrow.down")
+                    }
+                } header: {
+                    Text("数据")
+                } footer: {
+                    Text("备份包含阅读进度、已读标记和书签，恢复时会覆盖当前记录。")
                 }
             }
             .navigationTitle("阅读设置")
@@ -26,12 +94,82 @@ struct SettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+            .fileExporter(
+                isPresented: $showExporter,
+                document: exportDocument,
+                contentType: .json,
+                defaultFilename: "简易漫画-阅读记录备份"
+            ) { result in
+                switch result {
+                case .success:
+                    backupMessage = "备份已导出。"
+                case .failure(let error):
+                    backupMessage = "导出失败：\(error.localizedDescription)"
+                }
+            }
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false
+            ) { result in
+                handleImport(result)
+            }
+            .alert("提示", isPresented: Binding(
+                get: { backupMessage != nil },
+                set: { if !$0 { backupMessage = nil } }
+            )) {
+                Button("好", role: .cancel) { backupMessage = nil }
+            } message: {
+                Text(backupMessage ?? "")
+            }
+        }
+    }
+
+    private func prepareExport() {
+        let backup = ReaderBackup(
+            history: history.exportRecords(),
+            bookmarks: bookmarks.exportBookmarks()
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        if let data = try? encoder.encode(backup) {
+            exportDocument = ReaderBackupDocument(data: data)
+        }
+    }
+
+    private func handleImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            backupMessage = "恢复失败：\(error.localizedDescription)"
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let accessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessing {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            do {
+                let data = try Data(contentsOf: url)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let backup = try decoder.decode(ReaderBackup.self, from: data)
+                history.replaceAll(backup.history)
+                bookmarks.replaceAll(backup.bookmarks)
+                let bookmarkCount = backup.bookmarks.values.reduce(0) { $0 + $1.count }
+                backupMessage = "已恢复 \(backup.history.count) 条阅读记录和 \(bookmarkCount) 个书签。"
+            } catch {
+                backupMessage = "恢复失败：\(error.localizedDescription)"
+            }
         }
     }
 }
 
 struct SettingsButton: View {
     @EnvironmentObject private var settings: ReaderSettings
+    @EnvironmentObject private var history: ReadingHistoryStore
+    @EnvironmentObject private var bookmarks: BookmarkStore
     @State private var showSettings = false
 
     var body: some View {
@@ -43,6 +181,8 @@ struct SettingsButton: View {
         .sheet(isPresented: $showSettings) {
             SettingsView()
                 .environmentObject(settings)
+                .environmentObject(history)
+                .environmentObject(bookmarks)
         }
     }
 }

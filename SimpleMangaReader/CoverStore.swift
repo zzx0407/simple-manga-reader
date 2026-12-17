@@ -4,7 +4,7 @@ import ImageIO
 import CryptoKit
 import ZIPFoundation
 
-/// 为文件夹列表生成并缓存 ZIP / PDF 的封面缩略图。
+/// 为文件夹列表生成并缓存 ZIP / PDF / EPUB / 图片文件夹的封面缩略图。
 @MainActor
 final class CoverStore: ObservableObject {
     @Published private var covers: [String: UIImage] = [:]
@@ -68,31 +68,36 @@ final class CoverStore: ObservableObject {
                 viewport: CGSize(width: 240, height: 320)
             )
         }
-        if ext == "zip" {
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
+            guard let first = MangaFileOrder.collectImages(in: url).first,
+                  let data = try? Data(contentsOf: first) else { return nil }
+            return downsampledImage(from: data, maxPixel: 300)
+        }
+        if ext == "zip" || ext == "cbz" {
             return makeZipCover(from: url)
+        }
+        if ext == "epub" {
+            return makeEpubCover(from: url)
         }
         return nil
     }
 
     nonisolated private static func makeZipCover(from url: URL) -> UIImage? {
-        let imageExts: Set<String> = [
-            "jpg", "jpeg", "png", "webp", "gif", "bmp",
-            "tif", "tiff", "heic", "heif", "avif"
-        ]
         guard let archive = Archive(url: url, accessMode: .read) else { return nil }
 
         var candidates: [Entry] = []
         for entry in archive {
             guard entry.type == .file else { continue }
             let path = entry.path
-            if path.hasPrefix("__MACOSX/") || path.contains("/__MACOSX/") { continue }
+            if MangaFileOrder.isJunk(relativePath: path) { continue }
             let ext = (path as NSString).pathExtension.lowercased()
-            if imageExts.contains(ext) {
+            if MangaFileOrder.imageExtensions.contains(ext) {
                 candidates.append(entry)
             }
         }
         guard let first = candidates.min(by: {
-            $0.path.localizedStandardCompare($1.path) == .orderedAscending
+            MangaFileOrder.comparePaths($0.path, $1.path) == .orderedAscending
         }) else { return nil }
 
         var data = Data()
@@ -104,6 +109,41 @@ final class CoverStore: ObservableObject {
             return nil
         }
         return downsampledImage(from: data, maxPixel: 300)
+    }
+
+    nonisolated private static func makeEpubCover(from url: URL) -> UIImage? {
+        guard let archive = Archive(url: url, accessMode: .read) else { return nil }
+        // 优先读取 OPF 中标记的 cover-image；找不到时退回第一张图片
+        var entries: [Entry] = []
+        for entry in archive {
+            guard entry.type == .file else { continue }
+            if MangaFileOrder.isJunk(relativePath: entry.path) { continue }
+            entries.append(entry)
+        }
+        if let coverEntry = EpubParser.coverEntry(in: archive, entries: entries),
+           let data = extractData(archive: archive, entry: coverEntry),
+           let image = downsampledImage(from: data, maxPixel: 300) {
+            return image
+        }
+        guard let first = entries
+            .filter { MangaFileOrder.imageExtensions.contains(($0.path as NSString).pathExtension.lowercased()) }
+            .min(by: { MangaFileOrder.comparePaths($0.path, $1.path) == .orderedAscending }),
+              let data = extractData(archive: archive, entry: first) else { return nil }
+        return downsampledImage(from: data, maxPixel: 300)
+    }
+
+    nonisolated static func extractData(archive: Archive, entry: Entry, maxBytes: Int = 20_000_000) -> Data? {
+        var data = Data()
+        do {
+            _ = try archive.extract(entry, skipCRC32: true) { chunk in
+                if data.count < maxBytes {
+                    data.append(chunk)
+                }
+            }
+        } catch {
+            return nil
+        }
+        return data.isEmpty ? nil : data
     }
 
     nonisolated private static func downsampledImage(from data: Data, maxPixel: Int) -> UIImage? {

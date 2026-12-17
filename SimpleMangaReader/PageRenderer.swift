@@ -51,7 +51,7 @@ enum PageRenderer {
 
     private static func renderPDFPage(handle: PDFDocumentHandle, index: Int, autoCrop: Bool, smoothing: Bool, viewport: CGSize) -> UIImage? {
         // CGPDFDocument 的页码从 1 开始
-        guard let page = handle.document.page(at: index + 1) else { return nil }
+        guard let page = handle.document.page(at: index + 1 + handle.pageOffset) else { return nil }
 
         var boxType: CGPDFBox = .cropBox
         var box = page.getBoxRect(.cropBox)
