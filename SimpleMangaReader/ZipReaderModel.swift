@@ -17,8 +17,18 @@ final class ZipReaderModel: ObservableObject {
 
     private var tempDir: URL?
 
-    func load(zipURL: URL) {
+    func load(zipURL: URL, preloadURL: URL? = nil) {
         guard case .idle = phase else { return }
+
+        // 如果上一卷已经把这一卷提前解压好了，直接用
+        if let pkg = MangaPreloadCache.shared.take(for: zipURL) {
+            tempDir = pkg.dir
+            pageURLs = pkg.pages
+            phase = .loaded
+            startPreloadIfNeeded(preloadURL)
+            return
+        }
+
         phase = .loading
 
         let dir = FileManager.default.temporaryDirectory
@@ -29,13 +39,14 @@ final class ZipReaderModel: ObservableObject {
             do {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try FileManager.default.unzipItem(at: zipURL, to: dir)
-                let pages = Self.collectImages(in: dir)
+                let pages = MangaFileOrder.collectImages(in: dir)
                 await MainActor.run {
                     self.pageURLs = pages
                     if pages.isEmpty {
                         self.phase = .failed("这个 ZIP 里没有找到图片")
                     } else {
                         self.phase = .loaded
+                        self.startPreloadIfNeeded(preloadURL)
                     }
                 }
             } catch {
@@ -46,30 +57,41 @@ final class ZipReaderModel: ObservableObject {
         }
     }
 
+    private func startPreloadIfNeeded(_ url: URL?) {
+        guard let url else { return }
+        let ext = url.pathExtension.lowercased()
+        guard ext == "zip" || ext == "cbz" else { return }
+        guard MangaPreloadCache.shared.beginPreload(for: url) else { return }
+        Task.detached(priority: .utility) {
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("manga-preload-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try FileManager.default.unzipItem(at: url, to: dir)
+                let pages = MangaFileOrder.collectImages(in: dir)
+                if pages.isEmpty {
+                    try? FileManager.default.removeItem(at: dir)
+                    MangaPreloadCache.shared.cancelPreload(for: url)
+                } else {
+                    MangaPreloadCache.shared.finishPreload(
+                        for: url,
+                        package: MangaPreloadCache.Package(dir: dir, pages: pages)
+                    )
+                }
+            } catch {
+                try? FileManager.default.removeItem(at: dir)
+                MangaPreloadCache.shared.cancelPreload(for: url)
+            }
+        }
+    }
+
     func cleanup() {
         guard let dir = tempDir else { return }
         try? FileManager.default.removeItem(at: dir)
         tempDir = nil
     }
 
-    nonisolated private static func collectImages(in dir: URL) -> [URL] {
-        let exts: Set<String> = [
-            "jpg", "jpeg", "png", "webp", "gif", "bmp",
-            "tif", "tiff", "heic", "heif", "avif"
-        ]
-        guard let enumerator = FileManager.default.enumerator(
-            at: dir,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
-
-        var urls: [URL] = []
-        for case let fileURL as URL in enumerator {
-            if fileURL.path.contains("/__MACOSX/") { continue }
-            if exts.contains(fileURL.pathExtension.lowercased()) {
-                urls.append(fileURL)
-            }
-        }
-        return urls.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+    nonisolated static func collectImages(in dir: URL) -> [URL] {
+        MangaFileOrder.collectImages(in: dir)
     }
 }

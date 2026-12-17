@@ -2,19 +2,29 @@ import SwiftUI
 
 struct ZipReaderView: View {
     let zipURL: URL
-    let startFromBeginning: Bool
+    let startAtSaved: Bool
+    let preloadURL: URL?
+    @Binding var controlsHidden: Bool
+    let onReachStart: (() -> Void)?
     let onReachEnd: (() -> Void)?
 
     @StateObject private var model = ZipReaderModel()
     @EnvironmentObject private var history: ReadingHistoryStore
+    @EnvironmentObject private var settings: ReaderSettings
 
     init(
         zipURL: URL,
-        startFromBeginning: Bool = false,
+        startAtSaved: Bool = false,
+        preloadURL: URL? = nil,
+        controlsHidden: Binding<Bool>,
+        onReachStart: (() -> Void)? = nil,
         onReachEnd: (() -> Void)? = nil
     ) {
         self.zipURL = zipURL
-        self.startFromBeginning = startFromBeginning
+        self.startAtSaved = startAtSaved
+        self.preloadURL = preloadURL
+        self._controlsHidden = controlsHidden
+        self.onReachStart = onReachStart
         self.onReachEnd = onReachEnd
     }
 
@@ -36,16 +46,21 @@ struct ZipReaderView: View {
                     description: Text(message)
                 )
             case .loaded:
+                let raw: PageSource = .images(model.pageURLs)
+                let source = settings.showCoverPage ? raw : raw.withoutCover()
                 PagedReader(
-                    source: .images(model.pageURLs),
+                    source: source,
                     documentKey: zipURL.standardizedFileURL.path,
-                    initialIndex: startFromBeginning ? 0 : history.startIndex(for: zipURL),
+                    initialIndex: startAtSaved ? (history.resumeIndex(for: zipURL) ?? 0) : 0,
+                    controlsHidden: $controlsHidden,
+                    onReachStart: onReachStart,
                     onReachEnd: onReachEnd
                 )
+                .id("\(zipURL.standardizedFileURL.path)-\(settings.showCoverPage)")
             }
         }
         .task(id: zipURL) {
-            model.load(zipURL: zipURL)
+            model.load(zipURL: zipURL, preloadURL: preloadURL)
         }
         .onDisappear {
             model.cleanup()
