@@ -5,6 +5,7 @@ struct SimpleMangaReaderApp: App {
     @StateObject private var settings = ReaderSettings()
     @StateObject private var history = ReadingHistoryStore()
     @StateObject private var covers = CoverStore()
+    @StateObject private var bookmarks = BookmarkStore()
 
     var body: some Scene {
         WindowGroup {
@@ -12,6 +13,7 @@ struct SimpleMangaReaderApp: App {
                 .environmentObject(settings)
                 .environmentObject(history)
                 .environmentObject(covers)
+                .environmentObject(bookmarks)
         }
     }
 }

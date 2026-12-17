@@ -57,6 +57,10 @@ final class ReadingHistoryStore: ObservableObject {
         records[key(for: url)]
     }
 
+    func record(forKey key: String) -> ReadingRecord? {
+        records[key]
+    }
+
     func isMarkedRead(_ url: URL) -> Bool {
         records[key(for: url)]?.markedRead ?? false
     }
@@ -69,6 +73,26 @@ final class ReadingHistoryStore: ObservableObject {
         guard let stored = record(for: url), stored.total > 0 else { return 0 }
         if stored.markedRead { return 0 }
         return min(max(stored.index, 0), stored.total - 1)
+    }
+
+    /// 上次读到的页索引（包含已标记已读的记录；用于“继续阅读”和回到上一卷）。
+    func resumeIndex(for url: URL) -> Int? {
+        guard let stored = record(for: url), stored.total > 0 else { return nil }
+        return min(max(stored.index, 0), stored.total - 1)
+    }
+
+    func hasResumableProgress(for url: URL) -> Bool {
+        guard let stored = record(for: url), stored.total > 0, !stored.markedRead else { return false }
+        return stored.index > 0
+    }
+
+    func exportRecords() -> [String: ReadingRecord] {
+        records
+    }
+
+    func replaceAll(_ newRecords: [String: ReadingRecord]) {
+        records = newRecords
+        persist()
     }
 
     func update(key: String, index: Int, total: Int) {

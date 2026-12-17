@@ -14,7 +14,7 @@ struct ContentView: View {
                     ContentUnavailableView {
                         Label("还没有选择漫画文件夹", systemImage: "folder")
                     } description: {
-                        Text("选择一个存放 ZIP / PDF 漫画的文件夹，之后会按原来的目录结构浏览。")
+                        Text("选择一个存放 ZIP / PDF / EPUB / 图片文件夹漫画的文件夹，之后会按原来的目录结构浏览。")
                     } actions: {
                         Button("选择文件夹") {
                             showFolderPicker = true
