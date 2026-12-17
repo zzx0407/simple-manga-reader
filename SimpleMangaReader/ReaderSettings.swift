@@ -63,6 +63,9 @@ final class ReaderSettings: ObservableObject {
     @Published var liveSliderScrub: Bool {
         didSet { defaults.set(liveSliderScrub, forKey: Keys.liveSliderScrub) }
     }
+    @Published var preloadPages: Int {
+        didSet { defaults.set(preloadPages, forKey: Keys.preloadPages) }
+    }
     @Published var verticalScrollEnabled: Bool {
         didSet { defaults.set(verticalScrollEnabled, forKey: Keys.verticalScrollEnabled) }
     }
@@ -105,6 +108,7 @@ final class ReaderSettings: ObservableObject {
         static let tapRightAction = "SimpleMangaReader.tapRightAction"
         static let volumeKeysEnabled = "SimpleMangaReader.volumeKeysEnabled"
         static let liveSliderScrub = "SimpleMangaReader.liveSliderScrub"
+        static let preloadPages = "SimpleMangaReader.preloadPages"
         static let verticalScrollEnabled = "SimpleMangaReader.verticalScrollEnabled"
         static let doublePageEnabled = "SimpleMangaReader.doublePageEnabled"
         static let seamlessNextVolume = "SimpleMangaReader.seamlessNextVolume"
@@ -131,6 +135,8 @@ final class ReaderSettings: ObservableObject {
         tapRightAction = TapPageAction(rawValue: rightRaw) ?? .previous
         volumeKeysEnabled = defaults.object(forKey: Keys.volumeKeysEnabled) as? Bool ?? false
         liveSliderScrub = defaults.object(forKey: Keys.liveSliderScrub) as? Bool ?? true
+        let storedPreload = defaults.object(forKey: Keys.preloadPages) as? Int ?? 3
+        preloadPages = min(max(storedPreload, 2), 5)
         verticalScrollEnabled = defaults.object(forKey: Keys.verticalScrollEnabled) as? Bool ?? true
         doublePageEnabled = defaults.object(forKey: Keys.doublePageEnabled) as? Bool ?? true
         seamlessNextVolume = defaults.object(forKey: Keys.seamlessNextVolume) as? Bool ?? true
