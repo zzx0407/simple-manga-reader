@@ -78,11 +78,11 @@ struct MangaPagingView: UIViewRepresentable {
                 return
             }
 
-            // SwiftUI 侧改了页码（底部按钮等）：用原生滚动动画翻到目标页
+            // SwiftUI 侧改了页码（拖动底部进度条等）：直接跳到目标页
             if syncedIndex != parent.index {
                 syncedIndex = parent.index
                 let target = offsetX(for: parent.index, size: size)
-                scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: true)
+                scrollView.setContentOffset(CGPoint(x: target, y: 0), animated: false)
             }
         }
 

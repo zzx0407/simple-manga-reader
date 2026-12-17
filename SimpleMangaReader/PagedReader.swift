@@ -16,8 +16,8 @@ enum PageSource: Sendable {
 }
 
 /// 日式漫画阅读器：从右到左翻页。
-/// 下一页在当前页左侧，手指向右滑动（或点左侧箭头）进入下一页；
-/// 手指向左滑动（或点右侧箭头）返回上一页。
+/// 下一页在当前页左侧，手指向右滑动进入下一页；向左滑动返回上一页。
+/// 底部进度条可以拖动到任意页。
 struct PagedReader: View {
     let source: PageSource
     let documentKey: String
@@ -29,6 +29,8 @@ struct PagedReader: View {
     @State private var images: [Int: UIImage] = [:]
     @State private var loadingPages: Set<Int> = []
     @State private var renderVersion = 0
+    @State private var isScrubbing = false
+    @State private var scrubIndex = 0
 
     init(source: PageSource, documentKey: String, initialIndex: Int = 0) {
         self.source = source
@@ -61,12 +63,23 @@ struct PagedReader: View {
             }
             .ignoresSafeArea()
 
+            if images[index] == nil {
+                ProgressView()
+                    .tint(.white)
+            }
+
             VStack {
                 Spacer()
-                controls
+                bottomBar
             }
         }
         .background(Color.black)
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = true
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         .task(id: settingsKey) {
             await prepareForDisplay()
         }
@@ -76,41 +89,61 @@ struct PagedReader: View {
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: 20) {
-            Button {
-                goTo(index + 1)
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.title3.weight(.semibold))
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
-            }
-            .disabled(index >= source.pageCount - 1)
-            .accessibilityLabel("下一页")
+    // MARK: - 底部进度条
 
-            Text("\(index + 1) / \(source.pageCount)")
-                .font(.subheadline.monospacedDigit())
+    private var displayIndex: Int {
+        isScrubbing ? scrubIndex : index
+    }
 
-            Button {
-                goTo(index - 1)
-            } label: {
-                Image(systemName: "chevron.right")
-                    .font(.title3.weight(.semibold))
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+    private var sliderBinding: Binding<Double> {
+        Binding(
+            get: { Double(isScrubbing ? scrubIndex : index) },
+            set: { newValue in
+                let upper = max(source.pageCount - 1, 0)
+                let target = min(max(Int(newValue.rounded()), 0), upper)
+                scrubIndex = target
+                if !isScrubbing {
+                    jumpTo(target)
+                }
             }
-            .disabled(index == 0)
-            .accessibilityLabel("上一页")
+        )
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 6) {
+            Text("\(displayIndex + 1) / \(source.pageCount)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.white)
+
+            if source.pageCount > 1 {
+                Slider(
+                    value: sliderBinding,
+                    in: 0...Double(source.pageCount - 1),
+                    step: 1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            scrubIndex = index
+                            isScrubbing = true
+                        } else {
+                            let upper = max(source.pageCount - 1, 0)
+                            let target = min(max(scrubIndex, 0), upper)
+                            isScrubbing = false
+                            jumpTo(target)
+                        }
+                    }
+                )
+                .tint(.white)
+            }
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(.black.opacity(0.55), in: Capsule())
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 440)
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }
 
-    private func goTo(_ newIndex: Int) {
+    private func jumpTo(_ newIndex: Int) {
         guard newIndex >= 0, newIndex < source.pageCount, newIndex != index else { return }
         ensureLoaded(newIndex)
         ensureLoaded(newIndex + (newIndex > index ? 1 : -1))
@@ -124,7 +157,9 @@ struct PagedReader: View {
         renderVersion += 1
         images = [:]
         loadingPages = []
-        history.update(key: documentKey, index: index, total: source.pageCount)
+        if !history.isMarkedRead(key: documentKey) {
+            history.update(key: documentKey, index: index, total: source.pageCount)
+        }
         loadAround(center: index)
     }
 

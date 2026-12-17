@@ -46,11 +46,23 @@ struct FolderView: View {
                         } label: {
                             fileRow(item)
                         }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            fileActions(item)
+                        }
+                        .contextMenu {
+                            fileActions(item)
+                        }
                     } else {
                         NavigationLink {
                             ZipReaderView(zipURL: item.url)
                         } label: {
                             fileRow(item)
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            fileActions(item)
+                        }
+                        .contextMenu {
+                            fileActions(item)
                         }
                     }
                 }
@@ -66,6 +78,25 @@ struct FolderView: View {
         }
         .task(id: url) {
             load()
+        }
+    }
+
+    @ViewBuilder
+    private func fileActions(_ item: FolderItem) -> some View {
+        if history.isMarkedRead(item.url) {
+            Button {
+                history.unmarkRead(url: item.url)
+            } label: {
+                Label("取消标记已读", systemImage: "arrow.uturn.backward.circle")
+            }
+            .tint(.gray)
+        } else {
+            Button {
+                history.markRead(url: item.url)
+            } label: {
+                Label("标记已读", systemImage: "checkmark.circle")
+            }
+            .tint(.green)
         }
     }
 
