@@ -73,24 +73,28 @@ jobs:
           done
           gh release delete "$TAG" --yes --cleanup-tag || true
 
+          printf '%s\n' \
+            "简易漫画 v${VERSION}（Build ${BUILD}）正式版。" \
+            "" \
+            "## 功能亮点" \
+            "- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构" \
+            "- 日漫从右到左翻页，支持进度条实时跳页、横屏双页拼页" \
+            "- 纵向连续滚动模式，页面稳定不跳动" \
+            "- 自动裁剪空白页边，Lanczos 高质量抗锯齿缩放" \
+            "- 可设置预加载页数（2–5 页），后台缩略图缓存减少快滑黑屏" \
+            "- 书签、阅读进度、卷间无缝衔接、阅读记录备份与恢复" \
+            "" \
+            "## 安装" \
+            "1. 下载 \`SimpleMangaReader-unsigned.ipa\`" \
+            "2. 使用 AltStore / SideStore / Sideloadly 等工具，用自己的 Apple ID 自签安装" \
+            "3. 首次打开后点击右上角文件夹按钮，选择存放漫画的文件夹" \
+            "" \
+            "> 未签名 IPA，需要自行签名；系统要求 iOS 17.0 及以上。" \
+            > /tmp/release-notes.md
+
           gh release create "$TAG" SimpleMangaReader-unsigned.ipa \
             --title "简易漫画 v${VERSION} (${BUILD})" \
-            --notes "简易漫画 v${VERSION}（Build ${BUILD}）正式版。
-
-## 功能亮点
-- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构
-- 日漫从右到左翻页，支持进度条实时跳页、横屏双页拼页
-- 纵向连续滚动模式，页面稳定不跳动
-- 自动裁剪空白页边，Lanczos 高质量抗锯齿缩放
-- 可设置预加载页数（2–5 页），后台缩略图缓存减少快滑黑屏
-- 书签、阅读进度、卷间无缝衔接、阅读记录备份与恢复
-
-## 安装
-1. 下载 \`SimpleMangaReader-unsigned.ipa\`
-2. 使用 AltStore / SideStore / Sideloadly 等工具，用自己的 Apple ID 自签安装
-3. 首次打开后点击右上角文件夹按钮，选择存放漫画的文件夹
-
-> 未签名 IPA，需要自行签名；系统要求 iOS 17.0 及以上。"
+            --notes-file /tmp/release-notes.md
 
       - name: Upload failure log
         if: failure()
