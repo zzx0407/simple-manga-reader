@@ -6,10 +6,11 @@ final class FolderStore: ObservableObject {
     @Published var rootURL: URL?
     @Published var errorMessage: String?
 
-    private let bookmarkKey = "SimpleMangaReader.rootBookmark"
+    private let bookmarkKey: String
     private var activeScopedURL: URL?
 
-    init() {
+    init(bookmarkKey: String = "SimpleMangaReader.rootBookmark") {
+        self.bookmarkKey = bookmarkKey
         restoreBookmark()
     }
 
@@ -23,25 +24,20 @@ final class FolderStore: ObservableObject {
             )
             if let old = activeScopedURL, old != url {
                 old.stopAccessingSecurityScopedResource()
+            } else if activeScopedURL == url, scoped {
+                // 重复选择同一个文件夹时，释放本次多余的访问令牌
+                url.stopAccessingSecurityScopedResource()
             }
             activeScopedURL = url
             UserDefaults.standard.set(data, forKey: bookmarkKey)
             rootURL = url
             errorMessage = nil
-            _ = scoped
         } catch {
             if scoped {
                 url.stopAccessingSecurityScopedResource()
             }
             errorMessage = "无法保存这个文件夹的访问权限：\(error.localizedDescription)"
         }
-    }
-
-    func forgetFolder() {
-        activeScopedURL?.stopAccessingSecurityScopedResource()
-        activeScopedURL = nil
-        rootURL = nil
-        UserDefaults.standard.removeObject(forKey: bookmarkKey)
     }
 
     private func restoreBookmark() {

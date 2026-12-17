@@ -122,7 +122,7 @@ struct VerticalReaderView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(.black.opacity(0.6), in: Capsule())
+        .liquidGlass(cornerRadius: 28, variant: .clear, fallbackDark: true)
         .padding(.bottom, 16)
     }
 }

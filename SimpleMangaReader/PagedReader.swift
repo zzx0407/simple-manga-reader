@@ -434,7 +434,7 @@ struct PagedReader: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(maxWidth: 440)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .liquidGlass(cornerRadius: 22, variant: .clear, fallbackDark: true)
         .padding(.horizontal, 16)
         .padding(.bottom, 12)
     }

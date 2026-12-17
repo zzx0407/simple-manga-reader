@@ -1,22 +1,23 @@
-# 简易漫画 SimpleMangaReader
+# 简易阅读 SimpleMangaReader
 
-一个轻量、纯本地的 iOS 漫画阅读器，使用 SwiftUI 编写，支持 iOS 17.0 及以上。
+一个轻量、纯本地的 iOS 漫画 / 小说阅读器，使用 SwiftUI 编写，支持 iOS 17.0 及以上。
 
-选择一个本地文件夹，书库会**原样保留目录结构**，不需要导入书库，也不依赖网络。
+由原「简易漫画」升级而来：保留本地漫画阅读的全部功能，并加入本地 TXT / EPUB 小说阅读器。选择一个本地文件夹，书库会**原样保留目录结构**，不需要导入书库，也不依赖网络。
 
-> 当前正式版：**v2.0.2 (202)** · [下载最新版 IPA](https://github.com/zzx0407/simple-manga-reader/releases/latest)
+> 当前正式版：**v3.0.0 (300)** · [下载最新版 IPA](https://github.com/zzx0407/simple-manga-reader/releases/latest)
 
 ## 功能
 
 ### 书库与格式
 
-- 支持读取 **文件夹、ZIP / CBZ、PDF、EPUB、图片文件夹**。
+- 漫画支持读取 **文件夹、ZIP / CBZ、PDF、EPUB、图片文件夹**。
+- 小说支持本地 **TXT、EPUB**：TXT 自动识别 UTF-8 / UTF-16 / GB18030 / Big5 等编码；EPUB 解析目录与插图。
 - 保留原始目录层级，使用系统自然排序，`01、02、10` 不会乱序。
 - 支持搜索，以及「全部 / 未读 / 在读 / 已读」筛选。
 - 可显示列表封面缩略图和阅读进度，支持批量选择标记。
 - 使用 security-scoped bookmark 记住上次选择的文件夹。
 
-### 阅读体验
+### 漫画阅读
 
 - **日漫从右到左翻页**；点击左/右区域可分别设置为上一页、下一页或无操作，点击中间区域显示/隐藏界面。
 - **纵向连续滚动模式**：使用 UIKit 滚动容器，页面高度稳定，快速滚动不跳动、不闪烁。
@@ -25,7 +26,15 @@
 - **缩放**：双击缩放和两指捏合缩放可分别开关。
 - **音量键翻页**：上音量键 = 上一页，下音量键 = 下一页（默认关闭，可在设置中开启）。
 - **书签与卷间衔接**：支持添加书签、书签列表；读完一卷可无缝进入下一卷，回到上一卷会恢复上次阅读位置。
-- 支持点击翻页、进度条拖动和页码显示。
+
+### 小说阅读
+
+- **TXT / EPUB 本地阅读**：支持滚动阅读与翻页阅读，翻页使用平滑动画。
+- **EPUB 原书排版**：保留原书样式与插图，点击插图可放大查看；也可切换为自定义排版。
+- **自定义排版**：字号、行距、段距、页边距、字体、对齐方式、首行缩进、主题与简繁转换。
+- **目录、书签、全文搜索、划线笔记**：按章节跳转、记录阅读进度，支持划线摘录与笔记管理。
+- **TXT 章节识别与净化**：内置「第 X 章 / 节 / 回 / 卷 / 序章 / 楔子 / 番外」等分章规则，支持自定义分章正则，以及纯文本 / 正则替换净化。
+- **听书（TTS）**：使用系统中文语音，自动选择已安装的最高音质语音（高级 > 增强 > 基础），支持手动选择、试听、语速调节、定时关闭和听完一章自动连读下一章。
 
 ### 画质与性能
 
@@ -33,11 +42,18 @@
 - **高质量抗锯齿缩放**：缩小扫描页时使用 Lanczos 重采样，减轻网点摩尔纹。
 - **预加载页数**：可在设置中选择 2 / 3 / 4 / 5 页，同时作用于翻页模式和纵向滚动模式。
 
+### 界面与系统特性
+
+- **Liquid Glass（iOS 26）**：阅读器悬浮栏、按钮使用原生 Liquid Glass 效果，并自动跟随系统「透明 / 色调」设置；漫画与小说设置中均提供液态玻璃总开关，关闭后回退为普通半透明外观。
+- iOS 17–25 自动回退为毛玻璃 / 深色半透明效果。
+- 支持深色模式与横竖屏。
+
 ### 设置与数据
 
-- 阅读设置：自动裁边、抗锯齿、保持屏幕常亮、双击缩放、两指缩放、书签开关。
+- 漫画设置：自动裁边、抗锯齿、保持屏幕常亮、双击缩放、两指缩放、书签开关、点击区域、音量键翻页、预加载页数、双页拼页等。
+- 小说设置：翻页方式、EPUB 排版、自定义排版、TXT 分章与替换净化、听书语音与语速、液态玻璃开关。
 - 列表设置：封面缩略图、阅读进度显示。
-- 数据备份：导出 / 恢复阅读记录，包含阅读进度、已读标记和书签。
+- 数据备份：导出 / 恢复漫画阅读记录，包含阅读进度、已读标记和书签。
 - 记住上次选择的文件夹；阅读设置自动保存。
 
 ## 安装
@@ -46,9 +62,9 @@
 
 1. 打开 [Releases](https://github.com/zzx0407/simple-manga-reader/releases/latest)，下载 `SimpleMangaReader-unsigned.ipa`。
 2. 使用 AltStore、SideStore、Sideloadly 等工具，使用自己的 Apple ID 签名安装。
-3. 首次打开后，点击右上角文件夹按钮，选择存放漫画的文件夹即可。
+3. 首次打开后，点击右上角文件夹按钮，选择存放漫画或小说的文件夹即可。
 
-> 系统要求：iOS 17.0 及以上。
+> 系统要求：iOS 17.0 及以上。覆盖安装旧版「简易漫画」会保留原有 Bundle ID 与阅读数据。
 
 ## 构建
 
@@ -71,22 +87,30 @@ SimpleMangaReader/
 ├── project.yml                       # XcodeGen 工程定义
 ├── SimpleMangaReader/                # SwiftUI 源码
 │   ├── SimpleMangaReaderApp.swift    # App 入口
-│   ├── ContentView.swift             # 首页与文件夹选择
+│   ├── ContentView.swift             # 首页、漫画 / 小说切换
 │   ├── FolderStore.swift             # 文件夹书签与权限
-│   ├── FolderView.swift              # 书库列表、搜索、筛选
-│   ├── VolumeReaderView.swift        # 卷间衔接与格式分发
-│   ├── PagedReader.swift             # 翻页模式、进度条跳页、预加载
-│   ├── VerticalReaderView.swift      # 纵向连续滚动模式
+│   ├── FolderView.swift              # 漫画书库列表、搜索、筛选
+│   ├── VolumeReaderView.swift        # 漫画卷间衔接与格式分发
+│   ├── PagedReader.swift             # 漫画翻页模式、进度条跳页、预加载
+│   ├── VerticalReaderView.swift      # 漫画纵向连续滚动模式
 │   ├── MangaPagingView.swift         # 翻页 UIScrollView 容器
 │   ├── ZipReaderView.swift / ZipReaderModel.swift
 │   ├── PDFReaderView.swift
 │   ├── EpubReaderView.swift / EpubReaderModel.swift / EpubParser.swift
 │   ├── ImageFolderReaderView.swift / ImageFolderReaderModel.swift
+│   ├── NovelLibraryStore.swift / NovelFolderView.swift
+│   ├── NovelReaderView.swift / NovelReaderModel.swift / NovelReaderScript.swift
+│   ├── NovelWebView.swift / NovelHTMLBuilder.swift
+│   ├── TXTNovelLoader.swift / EPUBNovelLoader.swift
+│   ├── NovelTTSController.swift      # 系统中文语音听书
+│   ├── NovelSettingsStore.swift / NovelSettingsView.swift
+│   ├── NovelModels.swift / NovelTextUtilities.swift
 │   ├── PageRenderer.swift            # 图片解码、缩放与 PDF 页面渲染
 │   ├── AutoCrop.swift                # 自动裁剪空白页边
 │   ├── ReaderSettings.swift / SettingsView.swift
 │   ├── ReadingHistory.swift / BookmarkStore.swift / CoverStore.swift
 │   ├── VolumeKeyController.swift     # 音量键翻页
+│   ├── LiquidGlass.swift             # Liquid Glass 封装与开关
 │   └── ZoomOverlayView.swift         # 缩放浮层
 ├── tools/make_icon.py                # 生成 1024×1024 App 图标
 └── .github/workflows/build.yml       # GitHub Actions 自动构建
@@ -95,4 +119,4 @@ SimpleMangaReader/
 ## 依赖
 
 - [ZIPFoundation](https://github.com/weichsel/ZIPFoundation)（MIT）：ZIP 解压。
-- iOS 17.0+，SwiftUI / UIKit / PDFKit。
+- iOS 17.0+，SwiftUI / UIKit / PDFKit / AVFoundation。

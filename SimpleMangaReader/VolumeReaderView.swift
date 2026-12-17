@@ -14,6 +14,7 @@ struct VolumeReaderView: View {
 
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
+    @Environment(\.dismiss) private var dismiss
 
     @State private var currentIndex: Int
     @State private var startAtSaved: Bool
@@ -70,12 +71,7 @@ struct VolumeReaderView: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 20)
                 .frame(maxWidth: 300)
-                .background(Color.black.opacity(0.9), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.6), radius: 20, y: 8)
+                .liquidGlass(cornerRadius: 22, variant: .clear, fallbackDark: true)
                 .padding(.horizontal, 32)
                 .transition(.scale(scale: 0.88).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -85,12 +81,12 @@ struct VolumeReaderView: View {
         .animation(.easeInOut(duration: 0.2), value: toast?.id)
         .navigationTitle(currentURL?.deletingPathExtension().lastPathComponent ?? "漫画")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar(controlsHidden ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(controlsHidden)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsButton()
-            }
+            readerToolbar
         }
         .onAppear {
             applyKeepScreenOn()
@@ -109,6 +105,42 @@ struct VolumeReaderView: View {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     toast = nil
                 }
+            }
+        }
+    }
+
+
+    private var readerBackButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .liquidGlass(cornerRadius: 19, variant: .clear, fallbackDark: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("返回")
+    }
+
+    @ToolbarContentBuilder
+    private var readerToolbar: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                readerBackButton
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) {
+                SettingsButton(standaloneGlass: true)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                readerBackButton
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                SettingsButton(standaloneGlass: true)
             }
         }
     }

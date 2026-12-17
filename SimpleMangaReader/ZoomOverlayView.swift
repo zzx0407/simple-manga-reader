@@ -43,7 +43,7 @@ struct ZoomOverlayView: View {
                             .font(.headline.weight(.semibold))
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
-                            .background(.black.opacity(0.65), in: Circle())
+                            .liquidGlass(cornerRadius: 20, variant: .clear, fallbackDark: true)
                     }
                     .padding(.trailing, 16)
                     .padding(.top, 8)

@@ -11,10 +11,19 @@ struct SettingsView: View {
     @State private var showImporter = false
     @State private var exportDocument: ReaderBackupDocument?
     @State private var backupMessage: String?
+    @AppStorage(LiquidGlassPreferences.enabledKey) private var liquidGlassEnabled = true
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Toggle("液态玻璃效果", isOn: $liquidGlassEnabled)
+                } header: {
+                    Text("外观")
+                } footer: {
+                    Text("开启后使用 iOS 26 的 Liquid Glass，并跟随系统「透明 / 色调」设置；关闭后回退为普通半透明外观。系统导航栏和菜单由系统控制，不受此开关影响。")
+                }
+
                 Section {
                     Toggle("自动裁剪空白页边", isOn: $settings.autoCropEnabled)
                     Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
@@ -172,16 +181,34 @@ struct SettingsView: View {
 }
 
 struct SettingsButton: View {
+    var standaloneGlass: Bool = false
+
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
     @State private var showSettings = false
 
     var body: some View {
-        Button {
-            showSettings = true
-        } label: {
-            Label("阅读设置", systemImage: "gearshape")
+        Group {
+            if standaloneGlass {
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .liquidGlass(cornerRadius: 19, variant: .clear, fallbackDark: true)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("阅读设置")
+            } else {
+                Button {
+                    showSettings = true
+                } label: {
+                    Label("阅读设置", systemImage: "gearshape")
+                }
+            }
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()

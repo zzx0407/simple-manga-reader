@@ -36,7 +36,6 @@ struct FolderItem: Identifiable, Hashable {
     var name: String { url.lastPathComponent }
     var isDirectory: Bool { kind == .directory }
     var isReadable: Bool { kind != .directory }
-    var isPDF: Bool { kind == .pdf }
 }
 
 enum FolderListFilter: String, CaseIterable, Identifiable {
@@ -172,7 +171,7 @@ struct FolderView: View {
             )
         }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            ToolbarItem(placement: .topBarTrailing) {
                 if isSelecting {
                     Button("完成") {
                         finishSelection()
@@ -182,9 +181,6 @@ struct FolderView: View {
                         startSelection()
                     }
                 }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                SettingsButton()
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -258,7 +254,9 @@ struct FolderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .liquidGlass(cornerRadius: 20)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder
