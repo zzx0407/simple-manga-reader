@@ -43,6 +43,9 @@ struct PagedReader: View {
     @State private var fastPendingSlot: Int?
     @State private var fastCacheOrder: [Int] = []
     @State private var fastActiveToken = 0
+    // 进度条快滑用的全页小缩略图缓存（不参与 SwiftUI 状态更新）
+    @State private var scrubThumbnails = ScrubThumbnailCache()
+    @State private var thumbnailPrefetchTask: Task<Void, Never>?
 
     // 进度条拖动
     @State private var isScrubbing = false
@@ -185,6 +188,13 @@ struct PagedReader: View {
                 .id(zoomRequest.id)
                 .zIndex(10)
             }
+
+            if !isVerticalMode {
+                HiddenVolumeViewHost(controller: volumeKeys)
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .zIndex(5)
+            }
         }
         .background(Color.black)
         .task(id: settingsKey) {
@@ -206,6 +216,10 @@ struct PagedReader: View {
         .onChange(of: settings.volumeKeysEnabled) { _, enabled in
             configureVolumeKeys(enabled && !isVerticalMode)
         }
+        .onChange(of: settings.preloadPages) { _, _ in
+            guard !isVerticalMode else { return }
+            loadAroundSlot(currentSlot)
+        }
         .onChange(of: settings.doublePageEnabled) { oldValue, newValue in
             remapSlotForCurrentSpread(oldValue: oldValue, newValue: newValue)
         }
@@ -217,6 +231,8 @@ struct PagedReader: View {
         }
         .onDisappear {
             volumeKeys.stop()
+            thumbnailPrefetchTask?.cancel()
+            thumbnailPrefetchTask = nil
         }
         .sheet(isPresented: $showBookmarks) {
             BookmarksSheet(
@@ -440,12 +456,23 @@ struct PagedReader: View {
         let targetChanged = (scrubSlot != target)
         scrubSlot = target
         guard settings.liveSliderScrub else { return }
-        if currentSlot != target {
-            currentSlot = target
+        if targetChanged {
+            fastVersion += 1
         }
-        guard targetChanged || fastImages[target] == nil else { return }
+
+        // 已有高清/低清/缩略图就直接显示目标页；没有的话先保留当前画面，不切到黑页，
+        // 等目标页缩略图渲染完再跳过去。
+        if images[target] == nil, fastImages[target] == nil,
+           let thumb = scrubThumbnails.image(for: target) {
+            storeFastImage(thumb, for: target)
+        }
+        if displayImages[target] != nil {
+            if currentSlot != target {
+                currentSlot = target
+            }
+            return
+        }
         // 拖动过程中同一时间只渲染一张；正在渲染的旧任务结束后立刻接着渲染最新目标
-        fastVersion += 1
         ensureFastLoaded(target)
     }
 
@@ -454,8 +481,12 @@ struct PagedReader: View {
         let target = min(max(scrubSlot, 0), max(slotCount - 1, 0))
         isScrubbing = false
         if currentSlot != target {
+            // 松手时优先用已有的小缩略图顶上，避免切页瞬间黑屏
+            if images[target] == nil, fastImages[target] == nil,
+               let thumb = scrubThumbnails.image(for: target) {
+                storeFastImage(thumb, for: target)
+            }
             currentSlot = target
-            // onChange 会负责更新进度和全清图；这里先补一张低清图，避免松手后黑屏等待
             ensureFastLoaded(target)
         } else if slotCount > 0 {
             resumeBannerDismissed = true
@@ -629,6 +660,9 @@ struct PagedReader: View {
         fastRenderInFlight = false
         loadingSlots = []
         zoomRequest = nil
+        thumbnailPrefetchTask?.cancel()
+        thumbnailPrefetchTask = nil
+        scrubThumbnails.removeAll()
         guard !slots.isEmpty else { return }
         currentSlot = min(max(currentSlot, 0), slots.count - 1)
 
@@ -637,16 +671,23 @@ struct PagedReader: View {
             history.update(key: documentKey, index: primaryRawPage, total: source.pageCount)
         }
         loadAroundSlot(currentSlot)
+        startThumbnailPrefetch()
     }
 
     private func loadAroundSlot(_ slot: Int) {
         guard !slots.isEmpty else { return }
         let clamped = min(max(slot, 0), slots.count - 1)
-        ensureLoaded(clamped)
-        ensureLoaded(clamped + 1)
-        ensureLoaded(clamped - 1)
+        let radius = min(max(settings.preloadPages, 2), 5)
+        ensureLoaded(clamped, highPriority: true)
+        if radius > 0 {
+            for distance in 1...radius {
+                ensureLoaded(clamped + distance)
+                ensureLoaded(clamped - distance)
+            }
+        }
 
-        let kept = (clamped - 2)...(clamped + 2)
+        let keepDistance = radius + 1
+        let kept = (clamped - keepDistance)...(clamped + keepDistance)
         for key in Array(images.keys) where !kept.contains(key) {
             images.removeValue(forKey: key)
         }
@@ -657,7 +698,60 @@ struct PagedReader: View {
         trimFastCache()
     }
 
-    private func ensureLoaded(_ slot: Int) {
+    /// 后台把整本的极小缩略图按离当前页由近到远生成好，进度条快滑时可以直接命中，避免黑屏。
+    private func startThumbnailPrefetch() {
+        guard !slots.isEmpty else { return }
+        let slotList = slots
+        let source = source
+        let autoCrop = settings.autoCropEnabled
+        let spread = effectiveSpread
+        let full = viewportSize()
+        let maxSide = max(full.width, full.height, 1)
+        let scale = min(1, 220 / maxSide)
+        let viewport = CGSize(width: max(full.width * scale, 1), height: max(full.height * scale, 1))
+        let count = slotList.count
+        let center = min(max(currentSlot, 0), count - 1)
+        var order: [Int] = []
+        order.reserveCapacity(count)
+        order.append(center)
+        if count > 1 {
+            for distance in 1..<count {
+                let next = center + distance
+                if next < count { order.append(next) }
+                let prev = center - distance
+                if prev >= 0 { order.append(prev) }
+                if order.count >= count { break }
+            }
+        }
+        let cache = scrubThumbnails
+        thumbnailPrefetchTask?.cancel()
+        thumbnailPrefetchTask = Task {
+            // 先让当前页的高清渲染拿到 CPU，再慢慢补齐全本缩略图
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled else { return }
+            for slot in order {
+                if Task.isCancelled { return }
+                if cache.image(for: slot) != nil { continue }
+                let pages = slotList[slot]
+                let loaded = await Task.detached(priority: .utility) { () -> UIImage? in
+                    PagedReader.renderSlot(
+                        pages: pages,
+                        source: source,
+                        autoCrop: autoCrop,
+                        smoothing: false,
+                        viewport: viewport,
+                        spread: spread
+                    )
+                }.value
+                if Task.isCancelled { return }
+                if let loaded {
+                    cache.store(loaded, for: slot)
+                }
+            }
+        }
+    }
+
+    private func ensureLoaded(_ slot: Int, highPriority: Bool = false) {
         guard slot >= 0, slot < slots.count else { return }
         guard images[slot] == nil, !loadingSlots.contains(slot) else { return }
         loadingSlots.insert(slot)
@@ -671,7 +765,7 @@ struct PagedReader: View {
         let viewport = viewportSize()
 
         Task {
-            let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let loaded = await Task.detached(priority: highPriority ? .userInitiated : .utility) { () -> UIImage? in
                 PagedReader.renderSlot(
                     pages: pages,
                     source: source,
@@ -721,7 +815,9 @@ struct PagedReader: View {
         let autoCrop = settings.autoCropEnabled
         let spread = effectiveSpread
         let full = viewportSize()
-        let viewport = CGSize(width: max(full.width * 0.42, 1), height: max(full.height * 0.42, 1))
+        let maxSide = max(full.width, full.height, 1)
+        let scale = min(1, 240 / maxSide)
+        let viewport = CGSize(width: max(full.width * scale, 1), height: max(full.height * scale, 1))
 
         Task {
             let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
@@ -738,6 +834,9 @@ struct PagedReader: View {
             fastRenderInFlight = false
             if fastVersion == version, let loaded, images[slot] == nil, fastImages[slot] == nil {
                 storeFastImage(loaded, for: slot)
+                if isScrubbing, settings.liveSliderScrub, scrubSlot == slot, currentSlot != slot {
+                    currentSlot = slot
+                }
             }
             startFastRenderIfNeeded()
         }
@@ -751,7 +850,7 @@ struct PagedReader: View {
     }
 
     private func trimFastCache() {
-        let limit = 12
+        let limit = max(12, settings.preloadPages * 4 + 4)
         while fastCacheOrder.count > limit {
             let evicted = fastCacheOrder.removeFirst()
             if images[evicted] == nil {
@@ -829,5 +928,26 @@ struct PagedReader: View {
             width: w,
             height: h
         )
+    }
+}
+
+/// 进度条快滑时用的极小缩略图缓存。只用引用保存，不触发 SwiftUI 刷新。
+final class ScrubThumbnailCache {
+    private let cache = NSCache<NSNumber, UIImage>()
+
+    init() {
+        cache.countLimit = 500
+    }
+
+    func image(for slot: Int) -> UIImage? {
+        cache.object(forKey: NSNumber(value: slot))
+    }
+
+    func store(_ image: UIImage, for slot: Int) {
+        cache.setObject(image, forKey: NSNumber(value: slot))
+    }
+
+    func removeAll() {
+        cache.removeAllObjects()
     }
 }
