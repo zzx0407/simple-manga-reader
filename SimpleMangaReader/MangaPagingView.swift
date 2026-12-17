@@ -1,9 +1,15 @@
 import SwiftUI
 import UIKit
 
+enum ReaderTapZone {
+    case left
+    case center
+    case right
+}
+
 /// 基于 UIScrollView 分页滚动的漫画翻页视图。
 /// 页序按日式漫画从右到左排列：第 0 页在最右，越往后越靠左；
-/// 滑动与回弹由原生滚动视图处理，帧率更高、跟手更稳。
+/// 在最后一页继续向右滑会触发 onReachEnd，在第一页继续向左滑会触发 onReachStart。
 struct MangaPagingView: UIViewRepresentable {
     let pageCount: Int
     let size: CGSize
@@ -11,6 +17,10 @@ struct MangaPagingView: UIViewRepresentable {
     @Binding var index: Int
     let onRequestAround: (Int) -> Void
     let onReachEnd: (() -> Void)?
+    let onReachStart: (() -> Void)?
+    let zoomEnabled: Bool
+    let onTapZone: (ReaderTapZone) -> Void
+    let onZoomGesture: (CGPoint, CGFloat) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -28,6 +38,25 @@ struct MangaPagingView: UIViewRepresentable {
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.isDirectionalLockEnabled = true
         scrollView.delegate = context.coordinator
+
+        let doubleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleDoubleTap(_:))
+        )
+        doubleTap.numberOfTapsRequired = 2
+        let singleTap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleSingleTap(_:))
+        )
+        singleTap.require(toFail: doubleTap)
+        let pinch = UIPinchGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePinch(_:))
+        )
+        scrollView.addGestureRecognizer(doubleTap)
+        scrollView.addGestureRecognizer(singleTap)
+        scrollView.addGestureRecognizer(pinch)
+
         return scrollView
     }
 
@@ -43,7 +72,10 @@ struct MangaPagingView: UIViewRepresentable {
         private var lastPageCount: Int = 0
         private var syncedIndex: Int?
         private var pulledPastEnd = false
+        private var pulledPastStart = false
         private var didTriggerEnd = false
+        private var didTriggerStart = false
+        private var pinchTriggered = false
 
         init(_ parent: MangaPagingView) {
             self.parent = parent
@@ -67,8 +99,14 @@ struct MangaPagingView: UIViewRepresentable {
                     width: CGFloat(parent.pageCount) * size.width,
                     height: size.height
                 )
-                for (page, view) in pageViews {
-                    view.frame = frame(for: page, size: size)
+                for page in Array(pageViews.keys) {
+                    guard let view = pageViews[page] else { continue }
+                    if page >= parent.pageCount {
+                        view.removeFromSuperview()
+                        pageViews.removeValue(forKey: page)
+                    } else {
+                        view.frame = frame(for: page, size: size)
+                    }
                 }
             }
 
@@ -81,7 +119,7 @@ struct MangaPagingView: UIViewRepresentable {
                 return
             }
 
-            // SwiftUI 侧改了页码（拖动底部进度条等）：直接跳到目标页
+            // SwiftUI 侧改了页码（拖动底部进度条、音量键、点击翻页等）：直接跳到目标页
             if syncedIndex != parent.index {
                 syncedIndex = parent.index
                 let target = offsetX(for: parent.index, size: size)
@@ -141,20 +179,65 @@ struct MangaPagingView: UIViewRepresentable {
             }
         }
 
+        // MARK: - 手势
+
+        @objc func handleSingleTap(_ gesture: UITapGestureRecognizer) {
+            guard let scrollView = gesture.view as? UIScrollView else { return }
+            let width = max(lastSize.width, scrollView.bounds.width)
+            guard width > 0 else { return }
+            let x = gesture.location(in: scrollView).x
+            if x < width / 3 {
+                parent.onTapZone(.left)
+            } else if x > width * 2 / 3 {
+                parent.onTapZone(.right)
+            } else {
+                parent.onTapZone(.center)
+            }
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            guard parent.zoomEnabled, let pageView = pageViews[parent.index] else { return }
+            let point = gesture.location(in: pageView)
+            parent.onZoomGesture(point, 2.5)
+        }
+
+        @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+            guard parent.zoomEnabled else { return }
+            if gesture.state == .began {
+                pinchTriggered = false
+            }
+            guard !pinchTriggered else { return }
+            if gesture.scale > 1.15, let pageView = pageViews[parent.index] {
+                pinchTriggered = true
+                let point = gesture.location(in: pageView)
+                let scale = min(max(CGFloat(gesture.scale), 1.8), 3.0)
+                parent.onZoomGesture(point, scale)
+            }
+        }
+
         // MARK: - UIScrollViewDelegate
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             pulledPastEnd = false
+            pulledPastStart = false
             didTriggerEnd = false
+            didTriggerStart = false
             parent.onRequestAround(parent.index)
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            guard parent.onReachEnd != nil, !didTriggerEnd else { return }
-            guard parent.index == parent.pageCount - 1 else { return }
             let threshold = min(64, max(44, lastSize.width * 0.12))
-            if scrollView.contentOffset.x < -threshold {
+            if parent.onReachEnd != nil, !didTriggerEnd,
+               parent.index == parent.pageCount - 1,
+               scrollView.contentOffset.x < -threshold {
                 pulledPastEnd = true
+            }
+            if parent.onReachStart != nil, !didTriggerStart,
+               parent.index == 0 {
+                let maxOffset = max(scrollView.contentSize.width - scrollView.bounds.width, 0)
+                if scrollView.contentOffset.x > maxOffset + threshold {
+                    pulledPastStart = true
+                }
             }
         }
 
@@ -165,13 +248,19 @@ struct MangaPagingView: UIViewRepresentable {
                 parent.onReachEnd?()
                 return
             }
+            if pulledPastStart, parent.onReachStart != nil {
+                pulledPastStart = false
+                didTriggerStart = true
+                parent.onReachStart?()
+                return
+            }
             if !decelerate {
                 finishUserScroll(scrollView)
             }
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-            if didTriggerEnd { return }
+            if didTriggerEnd || didTriggerStart { return }
             finishUserScroll(scrollView)
         }
 
