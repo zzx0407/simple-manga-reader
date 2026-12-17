@@ -44,12 +44,17 @@ struct SettingsView: View {
                     .disabled(!settings.tapZonesEnabled)
                     Toggle("音量键翻页（上=上一页，下=下一页）", isOn: $settings.volumeKeysEnabled)
                     Toggle("拖动进度条实时跳页", isOn: $settings.liveSliderScrub)
+                    Picker("预加载页数", selection: $settings.preloadPages) {
+                        ForEach([2, 3, 4, 5], id: \.self) { count in
+                            Text("\(count) 页").tag(count)
+                        }
+                    }
                     Toggle("横屏双页拼页按钮", isOn: $settings.doublePageEnabled)
                     Toggle("纵向连续滚动按钮", isOn: $settings.verticalScrollEnabled)
                 } header: {
                     Text("翻页与操作")
                 } footer: {
-                    Text("点按中间区域会显示/隐藏顶部和底部栏。音量键翻页默认关闭，开启后会占用音频会话，可能影响同时播放的音乐。")
+                    Text("点按中间区域会显示/隐藏顶部和底部栏。预加载页数会同时作用于翻页和纵向滚动模式，提前加载当前页前后的页面，页数越大越顺滑、内存占用也越高。音量键翻页默认关闭，开启后会占用音频会话，可能影响同时播放的音乐。")
                 }
 
                 Section {
