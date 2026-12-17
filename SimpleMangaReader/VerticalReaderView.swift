@@ -224,7 +224,7 @@ private struct VerticalPageImage: View {
         .task(id: "\(index)-\(autoCrop)-\(smoothing)-\(Int(viewport.width))x\(Int(viewport.height))") {
             if image != nil { return }
             failed = false
-            let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? {
+            let loaded = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                 PageRenderer.render(
                     source: source,
                     index: index,
