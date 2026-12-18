@@ -77,6 +77,7 @@ struct NovelReaderView: View {
     @StateObject private var tts = NovelTTSController()
     @StateObject private var saveDebouncer = NovelSaveDebouncer()
     @AppStorage(ReadingContinuationPreferences.enabledKey) private var autoResumeEnabled = true
+    @ObservedObject private var night = NightReadingStore.shared
 
     @State private var chapterIndex = 0
     @State private var chapterFraction: Double = 0
@@ -132,8 +133,31 @@ struct NovelReaderView: View {
         return book.chapters[chapterIndex]
     }
 
+    private var isOriginalLayout: Bool {
+        model.book?.format == .epub && settings.epubLayoutMode == .original
+    }
+
+    /// 夜间阅读开启时，把主题的纸面 / 文字颜色直接乘上暖色滤镜，算出实际使用的小说配色。
+    /// 原书排版不读取主题色，改用 colorMultiply 作用在网页视图上。
+    private var effectiveBackgroundColor: UIColor {
+        if isOriginalLayout {
+            return night.isEnabled ? night.filtered(.white) : .white
+        }
+        let base = settings.theme.backgroundColor
+        return night.isEnabled ? night.filtered(base) : base
+    }
+
+    private var effectiveForegroundColor: UIColor {
+        let base = settings.theme.textColor
+        return night.isEnabled ? night.filtered(base) : base
+    }
+
+    private var webContentTint: Color {
+        (isOriginalLayout && night.isEnabled) ? night.multiplyColor : Color.white
+    }
+
     private var desiredConfig: NovelWebConfig {
-        let original = model.book?.format == .epub && settings.epubLayoutMode == .original
+        let original = isOriginalLayout
         return NovelWebConfig(
             mode: settings.readingMode == .paged ? "paged" : "scroll",
             original: original,
@@ -144,8 +168,8 @@ struct NovelReaderView: View {
             indent: settings.firstLineIndent,
             alignment: settings.alignment.cssValue,
             fontFamily: settings.fontChoice.cssFamily,
-            background: settings.theme.hexBackground,
-            foreground: settings.theme.hexText,
+            background: effectiveBackgroundColor.novelHexRGB,
+            foreground: effectiveForegroundColor.novelHexRGB,
             isDark: settings.theme.isDark
         )
     }
@@ -159,10 +183,7 @@ struct NovelReaderView: View {
     }
 
     private var pageBackground: Color {
-        if desiredConfig.original {
-            return Color.white
-        }
-        return Color(uiColor: settings.theme.backgroundColor)
+        Color(uiColor: effectiveBackgroundColor)
     }
 
     private var tocItems: [NovelTOCItem] {
@@ -263,6 +284,11 @@ struct NovelReaderView: View {
                 self.syncRenderState()
             }
         }
+        .onReceive(night.objectWillChange) { _ in
+            DispatchQueue.main.async {
+                self.syncRenderState()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             saveProgressNow()
         }
@@ -350,6 +376,7 @@ struct NovelReaderView: View {
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .colorMultiply(webContentTint)
             } else {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -761,7 +788,14 @@ struct NovelReaderView: View {
             targetURL = originalURL
             accessDir = book.readAccessDir
         } else {
-            let html = NovelHTMLBuilder.buildHTML(chapter: chapter, book: book, settings: settings, conversion: conv)
+            let html = NovelHTMLBuilder.buildHTML(
+                chapter: chapter,
+                book: book,
+                settings: settings,
+                conversion: conv,
+                backgroundHex: effectiveBackgroundColor.novelHexRGB,
+                foregroundHex: effectiveForegroundColor.novelHexRGB
+            )
             let outputDir: URL?
             if book.format == .epub {
                 outputDir = book.extractedDir ?? book.readAccessDir

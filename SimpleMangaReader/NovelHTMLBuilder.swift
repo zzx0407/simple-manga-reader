@@ -13,7 +13,9 @@ enum NovelHTMLBuilder {
         chapter: NovelChapter,
         book: NovelBook,
         settings: NovelSettingsStore,
-        conversion: NovelConversionMode
+        conversion: NovelConversionMode,
+        backgroundHex: String? = nil,
+        foregroundHex: String? = nil
     ) -> String {
         let margin = max(8, settings.pageMargin)
         let verticalMargin = max(18, (margin * 0.9).rounded())
@@ -22,8 +24,8 @@ enum NovelHTMLBuilder {
         let fontSize = min(max(settings.fontSize, 13), 32)
         let indent = settings.firstLineIndent ? "2em" : "0"
         let align = settings.alignment.cssValue
-        let bg = settings.theme.hexBackground
-        let fg = settings.theme.hexText
+        let bg = backgroundHex ?? settings.theme.hexBackground
+        let fg = foregroundHex ?? settings.theme.hexText
         let fontFamily = settings.fontChoice.cssFamily
         let isPaged = settings.readingMode == .paged
         let modeClass = isPaged ? "nr-paged" : "nr-scroll"

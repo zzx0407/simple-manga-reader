@@ -12,6 +12,7 @@ struct VerticalReaderView: View {
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @ObservedObject private var night = NightReadingStore.shared
 
     @State private var currentPage: Int
     @State private var showBookmarks = false
@@ -51,6 +52,7 @@ struct VerticalReaderView: View {
                         controlsHidden.toggle()
                     }
                 )
+                .nightReadingFilter(night)
             } else {
                 ContentUnavailableView(
                     "没有可显示的页面",

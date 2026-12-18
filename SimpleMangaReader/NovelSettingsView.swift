@@ -56,6 +56,8 @@ struct NovelSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                NightReadingSettingsSection()
+
                 Section {
                     Toggle("液态玻璃效果", isOn: $liquidGlassEnabled)
                 } header: {

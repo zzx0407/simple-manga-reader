@@ -30,6 +30,7 @@ struct PagedReader: View {
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @ObservedObject private var night = NightReadingStore.shared
 
     // 当前显示槽位（单页模式下 1 槽 = 1 页；双页模式下 1 槽 = 1 个跨页）
     @State private var currentSlot: Int
@@ -186,6 +187,7 @@ struct PagedReader: View {
                     self.zoomRequest = nil
                 }
                 .id(zoomRequest.id)
+                .nightReadingFilter(night)
                 .zIndex(10)
             }
 
@@ -269,6 +271,7 @@ struct PagedReader: View {
                         handleZoomGesture(point: point, scale: scale)
                     }
                 )
+                .nightReadingFilter(night)
                 .onAppear {
                     handleViewSize(geometry.size)
                 }
