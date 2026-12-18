@@ -1,6 +1,10 @@
 import Foundation
 import Combine
 
+enum ReadingContinuationPreferences {
+    static let enabledKey = "SimpleMangaReader.autoResumeEnabled"
+}
+
 enum TapPageAction: String, CaseIterable, Identifiable {
     case previous = "previous"
     case next = "next"

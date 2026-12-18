@@ -8,6 +8,7 @@ struct NovelSettingsView: View {
     @StateObject private var previewVoice = NovelTTSController()
     @State private var showVoiceDownloadHelp = false
     @AppStorage(LiquidGlassPreferences.enabledKey) private var liquidGlassEnabled = true
+    @AppStorage(ReadingContinuationPreferences.enabledKey) private var autoResumeEnabled = true
 
     private var chineseVoices: [AVSpeechSynthesisVoice] {
         NovelTTSController.chineseVoices()
@@ -64,6 +65,7 @@ struct NovelSettingsView: View {
                 }
 
                 Section {
+                    Toggle("打开时自动续读上次进度", isOn: $autoResumeEnabled)
                     Picker("翻页方式", selection: $settings.readingMode) {
                         ForEach(NovelReadingMode.allCases) { mode in
                             Text(mode.title).tag(mode)
@@ -80,7 +82,7 @@ struct NovelSettingsView: View {
                 } header: {
                     Text("阅读方式")
                 } footer: {
-                    Text("“原书排版”保留 EPUB 自带的 CSS、字号、配色和版式；“自定义排版”使用下面的字体、字号、间距和主题。两种模式切换时自定义参数会保留。")
+                    Text("开启自动续读后，打开小说会直接回到上次阅读的位置；关闭后从头开始。与漫画设置共用同一个开关。“原书排版”保留 EPUB 自带的 CSS、字号、配色和版式；“自定义排版”使用下面的字体、字号、间距和主题。两种模式切换时自定义参数会保留。")
                 }
 
                 Section {

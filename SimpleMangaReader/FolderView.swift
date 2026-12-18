@@ -69,6 +69,7 @@ struct FolderView: View {
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var covers: CoverStore
+    @AppStorage(ReadingContinuationPreferences.enabledKey) private var autoResumeEnabled = true
 
     @State private var items: [FolderItem] = []
     @State private var loadError: String?
@@ -214,7 +215,7 @@ struct FolderView: View {
                         VolumeReaderView(
                             volumes: volumeURLs,
                             startIndex: volumeURLs.firstIndex(of: item.url) ?? 0,
-                            resumeAtSaved: false
+                            resumeAtSaved: autoResumeEnabled && history.hasResumableProgress(for: item.url)
                         )
                     } label: {
                         fileRow(item, showSelectionMark: false)
@@ -262,12 +263,20 @@ struct FolderView: View {
     @ViewBuilder
     private func fileActions(_ item: FolderItem) -> some View {
         if history.hasResumableProgress(for: item.url) {
-            Button {
-                resumeReading(item)
-            } label: {
-                Label("继续阅读", systemImage: "play.circle")
+            if autoResumeEnabled {
+                Button {
+                    startReadingFromBeginning(item)
+                } label: {
+                    Label("从头开始阅读", systemImage: "arrow.counterclockwise")
+                }
+            } else {
+                Button {
+                    resumeReading(item)
+                } label: {
+                    Label("继续阅读", systemImage: "play.circle")
+                }
+                .tint(.blue)
             }
-            .tint(.blue)
         }
 
         if history.isMarkedRead(item.url) {
@@ -365,6 +374,15 @@ struct FolderView: View {
             volumes: volumeURLs,
             startIndex: index,
             resumeAtSaved: true
+        )
+    }
+
+    private func startReadingFromBeginning(_ item: FolderItem) {
+        guard let index = volumeURLs.firstIndex(of: item.url) else { return }
+        resumeDestination = ReaderDestination(
+            volumes: volumeURLs,
+            startIndex: index,
+            resumeAtSaved: false
         )
     }
 

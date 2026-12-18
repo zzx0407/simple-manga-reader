@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var exportDocument: ReaderBackupDocument?
     @State private var backupMessage: String?
     @AppStorage(LiquidGlassPreferences.enabledKey) private var liquidGlassEnabled = true
+    @AppStorage(ReadingContinuationPreferences.enabledKey) private var autoResumeEnabled = true
 
     var body: some View {
         NavigationStack {
@@ -25,6 +26,7 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("打开时自动续读上次进度", isOn: $autoResumeEnabled)
                     Toggle("自动裁剪空白页边", isOn: $settings.autoCropEnabled)
                     Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
                     Toggle("阅读时保持屏幕常亮", isOn: $settings.keepScreenOn)
@@ -34,7 +36,7 @@ struct SettingsView: View {
                 } header: {
                     Text("阅读")
                 } footer: {
-                    Text("双击缩放和两指缩放可以分别开关；裁边和抗锯齿会稍微影响加载速度。")
+                    Text("开启自动续读后，打开漫画会直接回到上次阅读的位置；关闭后从头开始，阅读页顶部会显示“继续阅读”按钮供手动跳转。双击缩放和两指缩放可以分别开关；裁边和抗锯齿会稍微影响加载速度。")
                 }
 
                 Section {
@@ -112,7 +114,7 @@ struct SettingsView: View {
                 isPresented: $showExporter,
                 document: exportDocument,
                 contentType: .json,
-                defaultFilename: "简易漫画-阅读记录备份"
+                defaultFilename: "简易阅读-阅读记录备份"
             ) { result in
                 switch result {
                 case .success:

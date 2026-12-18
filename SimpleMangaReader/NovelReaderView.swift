@@ -76,6 +76,7 @@ struct NovelReaderView: View {
     @StateObject private var model = NovelReaderModel()
     @StateObject private var tts = NovelTTSController()
     @StateObject private var saveDebouncer = NovelSaveDebouncer()
+    @AppStorage(ReadingContinuationPreferences.enabledKey) private var autoResumeEnabled = true
 
     @State private var chapterIndex = 0
     @State private var chapterFraction: Double = 0
@@ -707,7 +708,7 @@ struct NovelReaderView: View {
         }
         let targetChapter: Int
         let targetFraction: Double
-        if let progress = library.progress(for: url) {
+        if autoResumeEnabled, let progress = library.progress(for: url) {
             targetChapter = min(max(progress.chapterIndex, 0), book.chapters.count - 1)
             targetFraction = clampFraction(progress.chapterFraction)
         } else {

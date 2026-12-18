@@ -666,7 +666,7 @@ struct PagedReader: View {
         guard !slots.isEmpty else { return }
         currentSlot = min(max(currentSlot, 0), slots.count - 1)
 
-        // 首次打开且没有记录时记下进度；已有记录不覆盖（打开总是从封面开始，想续读点“继续阅读”）
+        // 没有记录时先记下当前页；已有记录不覆盖，避免刚打开时把上次进度重置
         if history.record(forKey: documentKey) == nil {
             history.update(key: documentKey, index: primaryRawPage, total: source.pageCount)
         }
