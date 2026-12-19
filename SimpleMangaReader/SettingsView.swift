@@ -29,7 +29,7 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("打开时自动续读上次进度", isOn: $autoResumeEnabled)
-                    Toggle("自动裁剪空白页边", isOn: $settings.autoCropEnabled)
+                    Toggle("自动裁剪白边和黑边", isOn: $settings.autoCropEnabled)
                     Toggle("缩放时高质量抗锯齿", isOn: $settings.smoothingEnabled)
                     Toggle("阅读时保持屏幕常亮", isOn: $settings.keepScreenOn)
                     Toggle("双击缩放", isOn: $settings.doubleTapZoomEnabled)
@@ -38,7 +38,7 @@ struct SettingsView: View {
                 } header: {
                     Text("阅读")
                 } footer: {
-                    Text("开启自动续读后，打开漫画会直接回到上次阅读的位置；关闭后从头开始，阅读页顶部会显示“继续阅读”按钮供手动跳转。双击缩放和两指缩放可以分别开关；裁边和抗锯齿会稍微影响加载速度。")
+                    Text("开启自动续读后，打开漫画会直接回到上次阅读的位置；关闭后从头开始，阅读页顶部会显示“继续阅读”按钮供手动跳转。双击缩放和两指缩放可以分别开关；自动裁剪支持白边和黑边（单侧或不同边颜色不同也能识别），裁边和抗锯齿会稍微影响加载速度。")
                 }
 
                 Section {
