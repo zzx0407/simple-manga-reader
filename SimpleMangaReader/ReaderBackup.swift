@@ -6,17 +6,27 @@ struct ReaderBackup: Codable {
     var exportedAt: Date
     var history: [String: ReadingRecord]
     var bookmarks: [String: [Int]]
+    /// 小说阅读进度 / 书签 / 划线笔记；旧版备份里没有这些字段，恢复时跳过。
+    var novelProgress: [String: NovelProgress]?
+    var novelBookmarks: [String: [NovelBookmark]]?
+    var novelNotes: [String: [NovelNote]]?
 
     init(
-        version: Int = 1,
+        version: Int = 2,
         exportedAt: Date = Date(),
         history: [String: ReadingRecord],
-        bookmarks: [String: [Int]]
+        bookmarks: [String: [Int]],
+        novelProgress: [String: NovelProgress]? = nil,
+        novelBookmarks: [String: [NovelBookmark]]? = nil,
+        novelNotes: [String: [NovelNote]]? = nil
     ) {
         self.version = version
         self.exportedAt = exportedAt
         self.history = history
         self.bookmarks = bookmarks
+        self.novelProgress = novelProgress
+        self.novelBookmarks = novelBookmarks
+        self.novelNotes = novelNotes
     }
 }
 

@@ -11,6 +11,9 @@ final class CoverStore: ObservableObject {
 
     private var loading: Set<String> = []
     private var failed: Set<String> = []
+    /// 内存里最多保留多少张封面缩略图；超出后按加载先后淘汰，磁盘缓存仍然保留，滚回列表时会重新读盘。
+    private let memoryLimit = 240
+    private var loadedOrder: [String] = []
     private let cacheDirectory: URL
 
     init() {
@@ -44,10 +47,20 @@ final class CoverStore: ObservableObject {
 
             loading.remove(key)
             if let generated {
-                covers[key] = generated
+                store(generated, for: key)
             } else {
                 failed.insert(key)
             }
+        }
+    }
+
+    private func store(_ image: UIImage, for key: String) {
+        covers[key] = image
+        loadedOrder.removeAll { $0 == key }
+        loadedOrder.append(key)
+        while loadedOrder.count > memoryLimit {
+            let evicted = loadedOrder.removeFirst()
+            covers.removeValue(forKey: evicted)
         }
     }
 
@@ -70,9 +83,9 @@ final class CoverStore: ObservableObject {
         }
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-            guard let first = MangaFileOrder.collectImages(in: url).first,
-                  let data = try? Data(contentsOf: first) else { return nil }
-            return downsampledImage(from: data, maxPixel: 300)
+            guard let first = MangaFileOrder.collectImages(in: url).first else { return nil }
+            // 直接让 ImageIO 按文件路径缩略解码，不必把整张原图读进内存
+            return downsampledImage(at: first, maxPixel: 300)
         }
         if ext == "zip" || ext == "cbz" {
             return makeZipCover(from: url)
@@ -149,8 +162,17 @@ final class CoverStore: ObservableObject {
         return data.isEmpty ? nil : data
     }
 
+    nonisolated private static func downsampledImage(at url: URL, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return downsampledImage(from: source, maxPixel: maxPixel)
+    }
+
     nonisolated private static func downsampledImage(from data: Data, maxPixel: Int) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return downsampledImage(from: source, maxPixel: maxPixel)
+    }
+
+    nonisolated private static func downsampledImage(from source: CGImageSource, maxPixel: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

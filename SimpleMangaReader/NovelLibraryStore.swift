@@ -162,6 +162,63 @@ final class NovelLibraryStore: ObservableObject {
         persistNotes()
     }
 
+    // MARK: - 备份
+
+    func exportProgress() -> [String: NovelProgress] {
+        progressRecords
+    }
+
+    func exportBookmarks() -> [String: [NovelBookmark]] {
+        bookmarkRecords
+    }
+
+    func exportNotes() -> [String: [NovelNote]] {
+        noteRecords
+    }
+
+    /// 把备份里的记录并进当前数据：进度保留更新时间较新的一条，书签和笔记按 id 去重。
+    /// 备份之后新增的内容不会被删掉。
+    func mergeBackup(
+        progress: [String: NovelProgress],
+        bookmarks: [String: [NovelBookmark]],
+        notes: [String: [NovelNote]]
+    ) {
+        var mergedProgress = progressRecords
+        for (key, item) in progress {
+            if let existing = mergedProgress[key], existing.updatedAt >= item.updatedAt { continue }
+            mergedProgress[key] = item
+        }
+        progressRecords = mergedProgress
+
+        var mergedBookmarks = bookmarkRecords
+        for (key, items) in bookmarks {
+            var list = mergedBookmarks[key] ?? []
+            var existingIDs = Set(list.map(\.id))
+            for item in items where !existingIDs.contains(item.id) {
+                list.append(item)
+                existingIDs.insert(item.id)
+            }
+            mergedBookmarks[key] = list
+        }
+        bookmarkRecords = mergedBookmarks
+
+        var mergedNotes = noteRecords
+        for (key, items) in notes {
+            var list = mergedNotes[key] ?? []
+            var existingIDs = Set(list.map(\.id))
+            for item in items where !existingIDs.contains(item.id) {
+                list.append(item)
+                existingIDs.insert(item.id)
+            }
+            mergedNotes[key] = list
+        }
+        noteRecords = mergedNotes
+
+        persistProgress()
+        persistBookmarks()
+        persistNotes()
+    }
+
     // MARK: - 持久化
 
     private func persistProgress() {

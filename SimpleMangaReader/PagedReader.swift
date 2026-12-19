@@ -31,6 +31,7 @@ struct PagedReader: View {
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
     @ObservedObject private var night = NightReadingStore.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     // 当前显示槽位（单页模式下 1 槽 = 1 页；双页模式下 1 槽 = 1 个跨页）
     @State private var currentSlot: Int
@@ -216,7 +217,7 @@ struct PagedReader: View {
             }
         }
         .onChange(of: settings.volumeKeysEnabled) { _, enabled in
-            configureVolumeKeys(enabled && !isVerticalMode)
+            configureVolumeKeys(enabled && !isVerticalMode && scenePhase == .active)
         }
         .onChange(of: settings.preloadPages) { _, _ in
             guard !isVerticalMode else { return }
@@ -226,10 +227,18 @@ struct PagedReader: View {
             remapSlotForCurrentSpread(oldValue: oldValue, newValue: newValue)
         }
         .onChange(of: isVerticalMode) { _, vertical in
-            configureVolumeKeys(settings.volumeKeysEnabled && !vertical)
+            configureVolumeKeys(settings.volumeKeysEnabled && !vertical && scenePhase == .active)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // 后台时停掉静音保活播放，避免配合 audio 后台模式让 App 常驻耗电
+            if phase == .active {
+                configureVolumeKeys(settings.volumeKeysEnabled && !isVerticalMode)
+            } else {
+                volumeKeys.stop()
+            }
         }
         .onAppear {
-            configureVolumeKeys(settings.volumeKeysEnabled && !isVerticalMode)
+            configureVolumeKeys(settings.volumeKeysEnabled && !isVerticalMode && scenePhase == .active)
         }
         .onDisappear {
             volumeKeys.stop()

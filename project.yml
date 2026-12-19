@@ -29,6 +29,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: "public.app-category.entertainment"
         UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:
@@ -45,8 +47,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zzx.simplemangareader
         PRODUCT_NAME: SimpleMangaReader
-        MARKETING_VERSION: "3.1.3"
-        CURRENT_PROJECT_VERSION: "313"
+        MARKETING_VERSION: "3.2.0"
+        CURRENT_PROJECT_VERSION: "320"
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -71,8 +73,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.zzx.simplemangareader.nightreading
         PRODUCT_NAME: SimpleMangaReaderControl
-        MARKETING_VERSION: "3.1.3"
-        CURRENT_PROJECT_VERSION: "313"
+        MARKETING_VERSION: "3.2.0"
+        CURRENT_PROJECT_VERSION: "320"
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES

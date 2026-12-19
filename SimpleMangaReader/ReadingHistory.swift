@@ -40,6 +40,8 @@ final class ReadingHistoryStore: ObservableObject {
 
     private let defaults: UserDefaults
     private let storageKey = "SimpleMangaReader.readingHistory.v1"
+    /// 翻页进度先在内存里合并，停顿一小会儿再整体落盘，避免每翻一页都同步编码整份记录。
+    private var pendingPersist: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -91,6 +93,7 @@ final class ReadingHistoryStore: ObservableObject {
     }
 
     func replaceAll(_ newRecords: [String: ReadingRecord]) {
+        cancelPendingPersist()
         records = newRecords
         persist()
     }
@@ -105,7 +108,7 @@ final class ReadingHistoryStore: ObservableObject {
             return
         }
         records[key] = ReadingRecord(index: clamped, total: total, updatedAt: Date(), markedRead: false)
-        persist()
+        schedulePersist()
     }
 
     func markRead(url: URL, totalPages: Int? = nil) {
@@ -118,6 +121,7 @@ final class ReadingHistoryStore: ObservableObject {
             updatedAt: Date(),
             markedRead: true
         )
+        cancelPendingPersist()
         persist()
     }
 
@@ -125,7 +129,30 @@ final class ReadingHistoryStore: ObservableObject {
         let key = key(for: url)
         guard records[key] != nil else { return }
         records.removeValue(forKey: key)
+        cancelPendingPersist()
         persist()
+    }
+
+    /// 立即把还没落盘的进度写进 UserDefaults（App 退到后台时调用，避免丢掉最后一次翻页）。
+    func flush() {
+        guard pendingPersist != nil else { return }
+        cancelPendingPersist()
+        persist()
+    }
+
+    private func cancelPendingPersist() {
+        pendingPersist?.cancel()
+        pendingPersist = nil
+    }
+
+    private func schedulePersist() {
+        guard pendingPersist == nil else { return }
+        pendingPersist = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.pendingPersist = nil
+            self.persist()
+        }
     }
 
     private func persist() {

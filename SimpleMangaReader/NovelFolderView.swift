@@ -105,7 +105,7 @@ struct NovelFolderView: View {
             prompt: "搜索小说"
         )
         .task(id: url) {
-            load()
+            await load()
         }
     }
 
@@ -153,39 +153,51 @@ struct NovelFolderView: View {
         .contentShape(Rectangle())
     }
 
-    private func load() {
-        do {
-            let urls = try FileManager.default.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            )
-            var result: [NovelFolderItem] = []
-            for child in urls {
-                let isDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                if isDir {
-                    result.append(NovelFolderItem(url: child, kind: .directory))
-                    continue
-                }
-                let ext = child.pathExtension.lowercased()
-                if ext == "txt" {
-                    result.append(NovelFolderItem(url: child, kind: .txt))
-                } else if ext == "epub" {
-                    result.append(NovelFolderItem(url: child, kind: .epub))
-                }
-            }
-            result.sort { a, b in
-                if a.isDirectory != b.isDirectory {
-                    return a.isDirectory && !b.isDirectory
-                }
-                return a.name.localizedStandardCompare(b.name) == .orderedAscending
-            }
-            items = result
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
-            items = []
-        }
+    /// 目录枚举放到后台线程，避免网盘或大目录卡住界面。
+    private func load() async {
         searchText = ""
+        let folder = url
+        let scanTask = Task.detached(priority: .userInitiated) { () -> (items: [NovelFolderItem], error: String?) in
+            do {
+                let urls = try FileManager.default.contentsOfDirectory(
+                    at: folder,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                )
+                var result: [NovelFolderItem] = []
+                for child in urls {
+                    if Task.isCancelled { return ([], nil) }
+                    let isDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    if isDir {
+                        result.append(NovelFolderItem(url: child, kind: .directory))
+                        continue
+                    }
+                    let ext = child.pathExtension.lowercased()
+                    if ext == "txt" {
+                        result.append(NovelFolderItem(url: child, kind: .txt))
+                    } else if ext == "epub" {
+                        result.append(NovelFolderItem(url: child, kind: .epub))
+                    }
+                }
+                result.sort { a, b in
+                    if a.isDirectory != b.isDirectory {
+                        return a.isDirectory && !b.isDirectory
+                    }
+                    return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                }
+                return (result, nil)
+            } catch {
+                return ([], error.localizedDescription)
+            }
+        }
+        let scanned = await withTaskCancellationHandler {
+            await scanTask.value
+        } onCancel: {
+            scanTask.cancel()
+        }
+
+        guard !Task.isCancelled else { return }
+        items = scanned.items
+        loadError = scanned.error
     }
 }

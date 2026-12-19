@@ -190,7 +190,7 @@ struct FolderView: View {
             }
         }
         .task(id: url) {
-            load()
+            await load()
         }
     }
 
@@ -388,66 +388,80 @@ struct FolderView: View {
 
     // MARK: - 读取目录
 
-    private func load() {
-        do {
-            let keys: [URLResourceKey] = [.isDirectoryKey]
-            let urls = try FileManager.default.contentsOfDirectory(
-                at: url,
-                includingPropertiesForKeys: keys,
-                options: [.skipsHiddenFiles]
-            )
-            var result: [FolderItem] = []
-            for child in urls {
-                let values = try? child.resourceValues(forKeys: [.isDirectoryKey])
-                let isDir = values?.isDirectory ?? false
-                if isDir {
-                    let hasDirectImage = directImageExists(in: child)
-                    result.append(FolderItem(url: child, kind: hasDirectImage ? .imageFolder : .directory))
-                } else {
-                    let ext = child.pathExtension.lowercased()
-                    if ext == "zip" || ext == "cbz" {
-                        result.append(FolderItem(url: child, kind: .archive))
-                    } else if ext == "pdf" {
-                        result.append(FolderItem(url: child, kind: .pdf))
-                    } else if ext == "epub" {
-                        result.append(FolderItem(url: child, kind: .epub))
-                    }
-                }
-            }
-            result.sort { a, b in
-                if a.isDirectory != b.isDirectory {
-                    return a.isDirectory && !b.isDirectory
-                }
-                return a.name.localizedStandardCompare(b.name) == .orderedAscending
-            }
-            items = result
-            loadError = nil
-        } catch {
-            loadError = error.localizedDescription
-            items = []
-        }
+    /// 目录枚举和子文件夹探测放到后台线程，避免网盘或大目录卡住界面。
+    private func load() async {
         isSelecting = false
         selectedURLs.removeAll()
         searchText = ""
         filter = .all
-    }
 
-    private func directImageExists(in folder: URL) -> Bool {
-        let children = (try? FileManager.default.contentsOfDirectory(
-            at: folder,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )) ?? []
-        for child in children {
-            if MangaFileOrder.isJunk(relativePath: child.lastPathComponent) { continue }
-            let isDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-            if isDir { continue }
-            let ext = child.pathExtension.lowercased()
-            if MangaFileOrder.imageExtensions.contains(ext) {
-                return true
+        let folder = url
+        let scanTask = Task.detached(priority: .userInitiated) { () -> (items: [FolderItem], error: String?) in
+            func directImageExists(in subfolder: URL) -> Bool {
+                let children = (try? FileManager.default.contentsOfDirectory(
+                    at: subfolder,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                )) ?? []
+                for child in children {
+                    if Task.isCancelled { return false }
+                    if MangaFileOrder.isJunk(relativePath: child.lastPathComponent) { continue }
+                    let isDir = (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                    if isDir { continue }
+                    let ext = child.pathExtension.lowercased()
+                    if MangaFileOrder.imageExtensions.contains(ext) {
+                        return true
+                    }
+                }
+                return false
+            }
+
+            do {
+                let keys: [URLResourceKey] = [.isDirectoryKey]
+                let urls = try FileManager.default.contentsOfDirectory(
+                    at: folder,
+                    includingPropertiesForKeys: keys,
+                    options: [.skipsHiddenFiles]
+                )
+                var result: [FolderItem] = []
+                for child in urls {
+                    if Task.isCancelled { return ([], nil) }
+                    let values = try? child.resourceValues(forKeys: [.isDirectoryKey])
+                    let isDir = values?.isDirectory ?? false
+                    if isDir {
+                        let hasDirectImage = directImageExists(in: child)
+                        result.append(FolderItem(url: child, kind: hasDirectImage ? .imageFolder : .directory))
+                    } else {
+                        let ext = child.pathExtension.lowercased()
+                        if ext == "zip" || ext == "cbz" {
+                            result.append(FolderItem(url: child, kind: .archive))
+                        } else if ext == "pdf" {
+                            result.append(FolderItem(url: child, kind: .pdf))
+                        } else if ext == "epub" {
+                            result.append(FolderItem(url: child, kind: .epub))
+                        }
+                    }
+                }
+                result.sort { a, b in
+                    if a.isDirectory != b.isDirectory {
+                        return a.isDirectory && !b.isDirectory
+                    }
+                    return a.name.localizedStandardCompare(b.name) == .orderedAscending
+                }
+                return (result, nil)
+            } catch {
+                return ([], error.localizedDescription)
             }
         }
-        return false
+        let scanned = await withTaskCancellationHandler {
+            await scanTask.value
+        } onCancel: {
+            scanTask.cancel()
+        }
+
+        guard !Task.isCancelled else { return }
+        items = scanned.items
+        loadError = scanned.error
     }
 }
 

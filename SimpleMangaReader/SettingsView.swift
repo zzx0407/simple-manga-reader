@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @EnvironmentObject private var novelLibrary: NovelLibraryStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showExporter = false
@@ -56,7 +57,7 @@ struct SettingsView: View {
                     }
                     .disabled(!settings.tapZonesEnabled)
                     Toggle("音量键翻页（上=上一页，下=下一页）", isOn: $settings.volumeKeysEnabled)
-                    Toggle("拖动进度条实时跳页", isOn: $settings.liveSliderScrub)
+                    Toggle("拖动进度条实时跳页（翻页模式）", isOn: $settings.liveSliderScrub)
                     Picker("预加载页数", selection: $settings.preloadPages) {
                         ForEach([2, 3, 4, 5], id: \.self) { count in
                             Text("\(count) 页").tag(count)
@@ -102,7 +103,7 @@ struct SettingsView: View {
                 } header: {
                     Text("数据")
                 } footer: {
-                    Text("备份包含阅读进度、已读标记和书签，恢复时会覆盖当前记录。")
+                    Text("备份包含漫画的阅读进度、已读标记和书签，以及小说的阅读进度、书签和划线笔记。恢复时漫画记录会被覆盖；小说记录是合并的，进度保留较新的一条，书签和笔记按 id 去重，不会删掉备份之后新增的内容。")
                 }
             }
             .navigationTitle("阅读设置")
@@ -146,7 +147,10 @@ struct SettingsView: View {
     private func prepareExport() {
         let backup = ReaderBackup(
             history: history.exportRecords(),
-            bookmarks: bookmarks.exportBookmarks()
+            bookmarks: bookmarks.exportBookmarks(),
+            novelProgress: novelLibrary.exportProgress(),
+            novelBookmarks: novelLibrary.exportBookmarks(),
+            novelNotes: novelLibrary.exportNotes()
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -176,7 +180,24 @@ struct SettingsView: View {
                 history.replaceAll(backup.history)
                 bookmarks.replaceAll(backup.bookmarks)
                 let bookmarkCount = backup.bookmarks.values.reduce(0) { $0 + $1.count }
-                backupMessage = "已恢复 \(backup.history.count) 条阅读记录和 \(bookmarkCount) 个书签。"
+                var message = "已恢复 \(backup.history.count) 条漫画阅读记录和 \(bookmarkCount) 个漫画书签。"
+
+                let novelProgress = backup.novelProgress ?? [:]
+                let novelBookmarks = backup.novelBookmarks ?? [:]
+                let novelNotes = backup.novelNotes ?? [:]
+                if !novelProgress.isEmpty || !novelBookmarks.isEmpty || !novelNotes.isEmpty {
+                    novelLibrary.mergeBackup(
+                        progress: novelProgress,
+                        bookmarks: novelBookmarks,
+                        notes: novelNotes
+                    )
+                    let novelBookmarkCount = novelBookmarks.values.reduce(0) { $0 + $1.count }
+                    let novelNoteCount = novelNotes.values.reduce(0) { $0 + $1.count }
+                    message += "已合并 \(novelProgress.count) 本小说的进度、\(novelBookmarkCount) 个小说书签和 \(novelNoteCount) 条笔记。"
+                } else {
+                    message += "备份里没有小说记录，小说数据保持不变。"
+                }
+                backupMessage = message
             } catch {
                 backupMessage = "恢复失败：\(error.localizedDescription)"
             }
@@ -190,6 +211,7 @@ struct SettingsButton: View {
     @EnvironmentObject private var settings: ReaderSettings
     @EnvironmentObject private var history: ReadingHistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @EnvironmentObject private var novelLibrary: NovelLibraryStore
     @State private var showSettings = false
 
     var body: some View {
@@ -219,6 +241,7 @@ struct SettingsButton: View {
                 .environmentObject(settings)
                 .environmentObject(history)
                 .environmentObject(bookmarks)
+                .environmentObject(novelLibrary)
         }
     }
 }

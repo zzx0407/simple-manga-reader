@@ -17,6 +17,9 @@ struct VerticalReaderView: View {
     @State private var currentPage: Int
     @State private var showBookmarks = false
     @State private var jumpTarget: Int?
+    /// 拖动进度条期间只更新预览页码，松手后才真正跳转
+    @State private var isScrubbing = false
+    @State private var scrubPage = 0
 
     init(
         source: PageSource,
@@ -89,38 +92,74 @@ struct VerticalReaderView: View {
         }
     }
 
+    private var displayedPage: Int {
+        isScrubbing ? scrubPage : currentPage
+    }
+
+    private var sliderBinding: Binding<Double> {
+        Binding(
+            get: { Double(displayedPage) },
+            set: { newValue in
+                scrubPage = min(max(Int(newValue.rounded()), 0), max(source.pageCount - 1, 0))
+            }
+        )
+    }
+
     private var bottomBar: some View {
-        HStack(spacing: 16) {
-            if settings.bookmarksEnabled {
-                Button {
-                    bookmarks.toggle(key: documentKey, page: currentPage)
-                } label: {
-                    Image(systemName: bookmarks.isBookmarked(key: documentKey, page: currentPage) ? "bookmark.fill" : "bookmark")
-                        .foregroundStyle(bookmarks.isBookmarked(key: documentKey, page: currentPage) ? .orange : .white)
-                }
-                .accessibilityLabel("书签")
+        VStack(spacing: 8) {
+            if source.pageCount > 1 {
+                Slider(
+                    value: sliderBinding,
+                    in: 0...Double(source.pageCount - 1),
+                    step: 1,
+                    onEditingChanged: { editing in
+                        if editing {
+                            scrubPage = currentPage
+                            isScrubbing = true
+                        } else {
+                            isScrubbing = false
+                            let target = min(max(scrubPage, 0), max(source.pageCount - 1, 0))
+                            currentPage = target
+                            jumpTarget = target
+                        }
+                    }
+                )
+                .tint(.white)
+                .accessibilityLabel("跳转到指定页")
             }
 
-            Text("\(currentPage + 1) / \(source.pageCount)")
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.white)
+            HStack(spacing: 16) {
+                if settings.bookmarksEnabled {
+                    Button {
+                        bookmarks.toggle(key: documentKey, page: currentPage)
+                    } label: {
+                        Image(systemName: bookmarks.isBookmarked(key: documentKey, page: currentPage) ? "bookmark.fill" : "bookmark")
+                            .foregroundStyle(bookmarks.isBookmarked(key: documentKey, page: currentPage) ? .orange : .white)
+                    }
+                    .accessibilityLabel("书签")
+                }
 
-            if settings.bookmarksEnabled {
+                Text("\(displayedPage + 1) / \(source.pageCount)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.white)
+
+                if settings.bookmarksEnabled {
+                    Button {
+                        showBookmarks = true
+                    } label: {
+                        Image(systemName: "list.bullet")
+                            .foregroundStyle(.white)
+                    }
+                    .accessibilityLabel("书签列表")
+                }
+
                 Button {
-                    showBookmarks = true
+                    onSwitchToPaged(currentPage)
                 } label: {
-                    Image(systemName: "list.bullet")
+                    Label("翻页模式", systemImage: "book.pages")
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(.white)
                 }
-                .accessibilityLabel("书签列表")
-            }
-
-            Button {
-                onSwitchToPaged(currentPage)
-            } label: {
-                Label("翻页模式", systemImage: "book.pages")
-                    .font(.footnote.weight(.medium))
-                    .foregroundStyle(.white)
             }
         }
         .padding(.horizontal, 18)
@@ -471,6 +510,8 @@ private struct VerticalScrollView: UIViewRepresentable {
 
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             isProgrammaticScroll = false
+            // 手动滚动之后允许再次跳到同一个目标页
+            lastHandledJump = nil
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
