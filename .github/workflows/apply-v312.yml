@@ -1,0 +1,144 @@
+name: Apply v3.1.2 payload and release
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/apply-v312.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply payload
+        run: |
+          set -e
+          curl -fsSL -o /tmp/payload_v312.zip "https://aka.doubaocdn.com/s/vePzGZYHp7"
+          unzip -o /tmp/payload_v312.zip -d .
+          git config user.name "zzx"
+          git config user.email "2641084698@qq.com"
+          git add README.md project.yml SimpleMangaReader
+          git commit -m "fix: 自动裁剪支持单侧白边 (v3.1.2)"
+          git push origin HEAD:main
+
+      - name: Generate app icon
+        run: python3 tools/make_icon.py SimpleMangaReader/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+      - name: Prepare build log
+        run: touch build.log
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project SimpleMangaReader.xcodeproj \
+            -scheme SimpleMangaReader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee build.log
+
+      - name: Package IPA
+        if: success()
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/SimpleMangaReader.app Payload/
+          zip -qr SimpleMangaReader-unsigned.ipa Payload
+          ls -lh SimpleMangaReader-unsigned.ipa
+
+      - name: Publish IPA release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          VERSION=$(grep -A20 '^    settings:' project.yml | grep 'MARKETING_VERSION:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          BUILD=$(grep -A20 '^    settings:' project.yml | grep 'CURRENT_PROJECT_VERSION:' | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          TAG="v${VERSION}"
+
+          # 清理旧版本和失败构建的 Release，保持 Releases 页面整洁
+          for old in $(gh release list --limit 100 --json tagName --jq '.[].tagName'); do
+            if [ "$old" != "$TAG" ]; then
+              gh release delete "$old" --yes --cleanup-tag || true
+            fi
+          done
+          gh release delete "$TAG" --yes --cleanup-tag || true
+
+          printf '%s\n' \
+            "简易阅读 v${VERSION}（Build ${BUILD}）正式版。" \
+            "" \
+            "由原「简易漫画」升级，新增本地 TXT / EPUB 小说阅读器，保留原有漫画阅读功能。" \
+            "" \
+            "## 漫画" \
+            "- 默认自动续读上次阅读进度，可在设置中关闭" \
+            "- 支持文件夹、ZIP / CBZ、PDF、EPUB 和图片文件夹，保留原始目录结构" \
+            "- 日漫从右到左翻页、进度条实时跳页、横屏双页拼页、纵向连续滚动" \
+            "- 自动裁剪空白页边（白边只出现在单侧时也能正确裁剪）、Lanczos 高质量抗锯齿、预加载页数设置" \
+            "- 书签、阅读进度、卷间无缝衔接、音量键翻页、阅读记录备份与恢复" \
+            "" \
+            "## 小说" \
+            "- 默认自动续读上次阅读进度，与漫画共用开关" \
+            "- 本地 TXT / EPUB 阅读，支持滚动与翻页模式" \
+            "- EPUB 原书排版与插图放大，自定义排版（字体、字号、行距、主题、简繁转换等）" \
+            "- 目录、书签、全文搜索、划线笔记" \
+            "- TXT 自定义分章正则与替换净化" \
+            "- 系统语音听书：自动选择最高音质中文语音、试听、语速、定时关闭、自动连读下一章" \
+            "" \
+            "## 夜间阅读与快捷指令" \
+            "- 漫画设置 / 小说设置里新增「夜间阅读」：按色温给画面乘一层暖色并额外压低亮度，黑色不变灰" \
+            "- 暖白 / 烛光 / 琥珀三档预设，色温与亮度两个滑块自定义，漫画与小说共用同一套配置" \
+            "- 小说自定义排版用换算后的暖色纸面，EPUB 原书排版套用同一滤镜" \
+            "- 快捷指令 App 内可搜索到「切换夜间阅读 / 开启夜间阅读 / 关闭夜间阅读」动作" \
+            "- iOS 18+ 可把「夜间阅读」按钮添加到控制中心（点击打开 App 并切换）" \
+            "" \
+            "## 修复" \
+            "- 修复白边只在页面单侧（例如左侧）出现时自动裁剪不生效的问题" \
+            "" \
+            "## 界面" \
+            "- 漫画阅读界面默认隐藏；点屏幕中间显示/隐藏，界面显示时点任意位置先收起，左右点击翻页区域与小说阅读统一" \
+            "- 修复漫画翻页模式下点击屏幕中心无法隐藏界面 UI 的问题" \
+            "- iOS 26 原生 Liquid Glass 阅读悬浮栏与按钮，跟随系统「透明 / 色调」设置" \
+            "- 设置内提供液态玻璃总开关，旧系统自动回退毛玻璃效果" \
+            "" \
+            "## 安装" \
+            "1. 下载 \`SimpleMangaReader-unsigned.ipa\`" \
+            "2. 使用 AltStore / SideStore / Sideloadly 等工具，用自己的 Apple ID 自签安装" \
+            "3. 首次打开后点击右上角文件夹按钮，选择存放漫画或小说的文件夹" \
+            "4. 可直接覆盖安装旧版「简易漫画」，Bundle ID 与阅读数据保持不变" \
+            "" \
+            "> 未签名 IPA，需要自行签名；系统要求 iOS 17.0 及以上。" \
+            > /tmp/release-notes.md
+
+          gh release create "$TAG" SimpleMangaReader-unsigned.ipa \
+            --title "简易阅读 v${VERSION} (${BUILD})" \
+            --notes-file /tmp/release-notes.md
+
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: ignore
