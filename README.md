@@ -4,7 +4,7 @@
 
 由原「简易漫画」升级而来：保留本地漫画阅读的全部功能，并加入本地 TXT / EPUB 小说阅读器。选择一个本地文件夹，书库会**原样保留目录结构**，不需要导入书库，也不依赖网络。
 
-> 当前正式版：**v3.1.1 (311)** · [下载最新版 IPA](https://github.com/zzx0407/simple-manga-reader/releases/latest)
+> 当前正式版：**v3.1.2 (312)** · [下载最新版 IPA](https://github.com/zzx0407/simple-manga-reader/releases/latest)
 
 ## 功能
 

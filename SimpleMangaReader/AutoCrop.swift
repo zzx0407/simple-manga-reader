@@ -10,6 +10,8 @@ enum AutoCrop {
     private static let noiseFraction = 0.003
     /// 裁剪后在四周保留的安全边距比例
     private static let safetyFraction = 0.006
+    /// 单条边被认为是纯色空白边所需的最低占比
+    private static let edgeCoverageThreshold = 0.7
 
     /// 返回相对于原图像素坐标的裁剪矩形（原点在左上角）；不需要裁剪时返回 nil。
     static func cropRect(for image: CGImage) -> CGRect? {
@@ -21,8 +23,53 @@ enum AutoCrop {
         let width = max(1, Int((CGFloat(fullWidth) * scale).rounded()))
         let height = max(1, Int((CGFloat(fullHeight) * scale).rounded()))
         guard let pixels = analysisPixels(of: image, width: width, height: height) else { return nil }
-        guard let background = dominantBorderColor(pixels: pixels, width: width, height: height) else { return nil }
 
+        // 分别从四条边找候选空白色：只出现在单侧的白边/黑边（例如左半边白边）也能识别到，
+        // 不再要求某一种颜色占满整圈边框的 50%。
+        let backgrounds = borderBackgroundCandidates(pixels: pixels, width: width, height: height)
+        guard !backgrounds.isEmpty else { return nil }
+
+        var bestRegion: (x0: Int, y0: Int, x1: Int, y1: Int, removed: CGFloat)?
+        for background in backgrounds {
+            guard let region = blankBorderRegion(pixels: pixels, width: width, height: height, background: background) else { continue }
+            let cropWidth = region.x1 - region.x0
+            let cropHeight = region.y1 - region.y0
+            guard cropWidth > 0, cropHeight > 0 else { continue }
+            guard cropWidth < width || cropHeight < height else { continue }
+
+            // 防止误判把整页裁得只剩一小块
+            let keptArea = CGFloat(cropWidth * cropHeight) / CGFloat(width * height)
+            guard keptArea >= 0.25,
+                  CGFloat(cropWidth) / CGFloat(width) >= 0.3,
+                  CGFloat(cropHeight) / CGFloat(height) >= 0.3 else { continue }
+
+            let removed = 1 - keptArea
+            if bestRegion == nil || removed > bestRegion!.removed {
+                bestRegion = (region.x0, region.y0, region.x1, region.y1, removed)
+            }
+        }
+        guard let region = bestRegion else { return nil }
+
+        let sx = CGFloat(fullWidth) / CGFloat(width)
+        let sy = CGFloat(fullHeight) / CGFloat(height)
+        let px0 = max(0, Int((CGFloat(region.x0) * sx).rounded(.down)))
+        let py0 = max(0, Int((CGFloat(region.y0) * sy).rounded(.down)))
+        let px1 = min(fullWidth, Int((CGFloat(region.x1) * sx).rounded(.up)))
+        let py1 = min(fullHeight, Int((CGFloat(region.y1) * sy).rounded(.up)))
+        guard px1 > px0, py1 > py0 else { return nil }
+        if px0 == 0 && py0 == 0 && px1 == fullWidth && py1 == fullHeight { return nil }
+        return CGRect(x: CGFloat(px0), y: CGFloat(py0), width: CGFloat(px1 - px0), height: CGFloat(py1 - py0))
+    }
+
+    // MARK: - 空白边检测
+
+    /// 用指定背景色从四周向内统计整行/整列为空白的宽度，返回加上安全边距后的裁剪区域（分析图像素坐标）。
+    private static func blankBorderRegion(
+        pixels: [UInt8],
+        width: Int,
+        height: Int,
+        background: Color
+    ) -> (x0: Int, y0: Int, x1: Int, y1: Int)? {
         let maxRowMismatch = max(1, Int(CGFloat(width) * noiseFraction))
         func isBlankRow(_ y: Int) -> Bool {
             var mismatch = 0
@@ -75,27 +122,7 @@ enum AutoCrop {
         let x1 = min(width, width - right + padX)
         let y0 = max(0, top - padY)
         let y1 = min(height, height - bottom + padY)
-
-        let cropWidth = x1 - x0
-        let cropHeight = y1 - y0
-        guard cropWidth > 0, cropHeight > 0 else { return nil }
-        guard cropWidth < width || cropHeight < height else { return nil }
-
-        // 防止误判把整页裁得只剩一小块
-        let keptArea = CGFloat(cropWidth * cropHeight) / CGFloat(width * height)
-        guard keptArea >= 0.25,
-              CGFloat(cropWidth) / CGFloat(width) >= 0.3,
-              CGFloat(cropHeight) / CGFloat(height) >= 0.3 else { return nil }
-
-        let sx = CGFloat(fullWidth) / CGFloat(width)
-        let sy = CGFloat(fullHeight) / CGFloat(height)
-        let px0 = max(0, Int((CGFloat(x0) * sx).rounded(.down)))
-        let py0 = max(0, Int((CGFloat(y0) * sy).rounded(.down)))
-        let px1 = min(fullWidth, Int((CGFloat(x1) * sx).rounded(.up)))
-        let py1 = min(fullHeight, Int((CGFloat(y1) * sy).rounded(.up)))
-        guard px1 > px0, py1 > py0 else { return nil }
-        if px0 == 0 && py0 == 0 && px1 == fullWidth && py1 == fullHeight { return nil }
-        return CGRect(x: CGFloat(px0), y: CGFloat(py0), width: CGFloat(px1 - px0), height: CGFloat(py1 - py0))
+        return (x0, y0, x1, y1)
     }
 
     // MARK: - 像素分析
@@ -128,57 +155,66 @@ enum AutoCrop {
         return ok ? pixels : nil
     }
 
-    /// 从四条边的像素里找主色调（页边空白色），只接受接近纸张白或黑的颜色，避免把满版彩图误判成留白。
-    private static func dominantBorderColor(pixels: [UInt8], width: Int, height: Int) -> Color? {
-        var buckets: [Int: Int] = [:]
-        var sampleIndices: [Int] = []
-        sampleIndices.reserveCapacity(2 * (width + height))
+    /// 逐条边取主色调，筛出接近纸张白或黑的候选空白色（去重）。
+    /// 不再依赖整圈边框的全局占比，单侧白边/黑边也能作为候选。
+    private static func borderBackgroundCandidates(pixels: [UInt8], width: Int, height: Int) -> [Color] {
+        let edges: [[Int]] = [
+            (0..<width).map { $0 * 4 },                                  // 上
+            (0..<width).map { ((height - 1) * width + $0) * 4 },          // 下
+            (0..<height).map { $0 * width * 4 },                          // 左
+            (0..<height).map { ($0 * width + width - 1) * 4 }             // 右
+        ]
 
-        func add(x: Int, y: Int) {
-            let i = (y * width + x) * 4
-            sampleIndices.append(i)
+        func bucketKey(_ i: Int) -> Int {
             let r = Int(pixels[i]) >> 4
             let g = Int(pixels[i + 1]) >> 4
             let b = Int(pixels[i + 2]) >> 4
-            let key = (r << 8) | (g << 4) | b
-            buckets[key, default: 0] += 1
-        }
-        for x in 0..<width {
-            add(x: x, y: 0)
-            add(x: x, y: height - 1)
-        }
-        for y in 0..<height {
-            add(x: 0, y: y)
-            add(x: width - 1, y: y)
+            return (r << 8) | (g << 4) | b
         }
 
-        guard let best = buckets.max(by: { $0.value < $1.value }) else { return nil }
-        // 边缘不够统一（满版图等）就算没有空白边
-        guard Double(best.value) / Double(sampleIndices.count) >= 0.5 else { return nil }
+        var candidates: [Color] = []
+        for edge in edges where edge.count >= 8 {
+            var buckets: [Int: Int] = [:]
+            for i in edge { buckets[bucketKey(i), default: 0] += 1 }
+            guard let best = buckets.max(by: { $0.value < $1.value }) else { continue }
 
-        var sumR = 0, sumG = 0, sumB = 0, count = 0
-        for i in sampleIndices {
-            let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
-            let key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4)
-            if key == best.key {
-                sumR += r
-                sumG += g
-                sumB += b
+            var sumR = 0, sumG = 0, sumB = 0, count = 0
+            for i in edge where bucketKey(i) == best.key {
+                sumR += Int(pixels[i])
+                sumG += Int(pixels[i + 1])
+                sumB += Int(pixels[i + 2])
                 count += 1
             }
+            guard count > 0 else { continue }
+            let color = Color(r: sumR / count, g: sumG / count, b: sumB / count)
+
+            // 用平均色按容差重新统计覆盖率，避免噪点把同一张纸拆进相邻色桶
+            var matched = 0
+            for i in edge {
+                let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
+                if max(abs(r - color.r), max(abs(g - color.g), abs(b - color.b))) <= colorTolerance {
+                    matched += 1
+                }
+            }
+            let coverage = Double(matched) / Double(edge.count)
+            guard coverage >= edgeCoverageThreshold else { continue }
+            guard isNeutralPaperOrInk(color) else { continue }
+            // 不同边可能只是同一张纸的轻微色差（例如一侧带扫描阴影），
+            // 保留各自算出的颜色分别验证，避免用偏暗的估计值把真正的纸色挡在容差之外。
+            candidates.append(color)
         }
-        guard count > 0 else { return nil }
-        let r = sumR / count
-        let g = sumG / count
-        let b = sumB / count
-        let high = max(r, max(g, b))
-        let low = min(r, min(g, b))
-        let average = (r + g + b) / 3
+        return candidates
+    }
+
+    /// 只接受接近纸张白或黑的颜色，避免把满版彩图误判成留白。
+    private static func isNeutralPaperOrInk(_ color: Color) -> Bool {
+        let high = max(color.r, max(color.g, color.b))
+        let low = min(color.r, min(color.g, color.b))
+        let average = (color.r + color.g + color.b) / 3
         let neutral = high - low <= 60
         let light = average >= 190
         let dark = average <= 60
-        guard neutral && (light || dark) else { return nil }
-        return Color(r: r, g: g, b: b)
+        return neutral && (light || dark)
     }
 
     private static func matches(_ r: UInt8, _ g: UInt8, _ b: UInt8, _ color: Color) -> Bool {
