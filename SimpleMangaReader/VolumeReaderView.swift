@@ -18,7 +18,7 @@ struct VolumeReaderView: View {
 
     @State private var currentIndex: Int
     @State private var startAtSaved: Bool
-    @State private var controlsHidden = false
+    @State private var controlsHidden = true
     @State private var toast: VolumeToast?
 
     init(volumes: [URL], startIndex: Int, resumeAtSaved: Bool = false) {
@@ -196,7 +196,7 @@ struct VolumeReaderView: View {
         guard currentIndex + 1 < volumes.count else { return }
         currentIndex += 1
         startAtSaved = false
-        controlsHidden = false
+        controlsHidden = true
         if let url = currentURL {
             showToast(VolumeToast(
                 title: "已自动进入下一卷",
@@ -210,7 +210,7 @@ struct VolumeReaderView: View {
         guard currentIndex > 0 else { return }
         currentIndex -= 1
         startAtSaved = true
-        controlsHidden = false
+        controlsHidden = true
         if let url = currentURL {
             showToast(VolumeToast(
                 title: "已返回上一卷",

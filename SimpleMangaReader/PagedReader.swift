@@ -302,6 +302,7 @@ struct PagedReader: View {
                     Spacer()
                     bottomBar
                 }
+                .transition(.opacity)
             }
         }
     }
@@ -534,9 +535,14 @@ struct PagedReader: View {
 
     private func handleTapZone(_ zone: ReaderTapZone) {
         guard zoomRequest == nil, !isScrubbing else { return }
+        // 与小说阅读交互保持一致：控制栏显示时，点屏幕任意位置都先收起界面，不触发翻页。
+        if !controlsHidden {
+            setControlsHidden(true)
+            return
+        }
         switch zone {
         case .center:
-            controlsHidden.toggle()
+            setControlsHidden(false)
         case .left, .right:
             guard settings.tapZonesEnabled else { return }
             let action = (zone == .left) ? settings.tapLeftAction : settings.tapRightAction
@@ -548,6 +554,13 @@ struct PagedReader: View {
             case .none:
                 break
             }
+        }
+    }
+
+    private func setControlsHidden(_ hidden: Bool) {
+        guard controlsHidden != hidden else { return }
+        withAnimation(.easeInOut(duration: 0.18)) {
+            controlsHidden = hidden
         }
     }
 

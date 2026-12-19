@@ -49,7 +49,9 @@ struct VerticalReaderView: View {
                     smoothing: settings.smoothingEnabled,
                     preloadPages: settings.preloadPages,
                     onTap: {
-                        controlsHidden.toggle()
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            controlsHidden.toggle()
+                        }
                     }
                 )
                 .nightReadingFilter(night)
@@ -67,11 +69,10 @@ struct VerticalReaderView: View {
                     Spacer()
                     bottomBar
                 }
+                .transition(.opacity)
             }
         }
         .background(Color.black)
-        .toolbar(controlsHidden ? .hidden : .visible, for: .navigationBar)
-        .statusBarHidden(controlsHidden)
         .onChange(of: currentPage) { _, newValue in
             history.update(key: documentKey, index: newValue, total: source.pageCount)
         }

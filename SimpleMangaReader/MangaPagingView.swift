@@ -5,6 +5,17 @@ enum ReaderTapZone {
     case left
     case center
     case right
+
+    /// 与小说阅读保持一致：左右各 28% 为翻页区，中间 44% 为控制栏切换区。
+    static let edgeRatio: CGFloat = 0.28
+
+    static func zone(viewportX: CGFloat, width: CGFloat) -> ReaderTapZone {
+        guard width > 0 else { return .center }
+        let ratio = viewportX / width
+        if ratio < edgeRatio { return .left }
+        if ratio > 1 - edgeRatio { return .right }
+        return .center
+    }
 }
 
 /// 基于 UIScrollView 分页滚动的漫画翻页视图。
@@ -46,6 +57,7 @@ struct MangaPagingView: UIViewRepresentable {
             action: #selector(Coordinator.handleDoubleTap(_:))
         )
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.isEnabled = doubleTapZoomEnabled
         let singleTap = UITapGestureRecognizer(
             target: context.coordinator,
             action: #selector(Coordinator.handleSingleTap(_:))
@@ -55,6 +67,7 @@ struct MangaPagingView: UIViewRepresentable {
             target: context.coordinator,
             action: #selector(Coordinator.handlePinch(_:))
         )
+        pinch.isEnabled = pinchZoomEnabled
         scrollView.addGestureRecognizer(doubleTap)
         scrollView.addGestureRecognizer(singleTap)
         scrollView.addGestureRecognizer(pinch)
@@ -91,10 +104,10 @@ struct MangaPagingView: UIViewRepresentable {
         func update(scrollView: UIScrollView, parent: MangaPagingView) {
             self.parent = parent
             self.scrollView = scrollView
-            let size = parent.size
-            guard size.width > 0, size.height > 0, parent.pageCount > 0 else { return }
             doubleTapRecognizer?.isEnabled = parent.doubleTapZoomEnabled
             pinchRecognizer?.isEnabled = parent.pinchZoomEnabled
+            let size = parent.size
+            guard size.width > 0, size.height > 0, parent.pageCount > 0 else { return }
 
             let layoutChanged = abs(size.width - lastSize.width) > 0.5
                 || abs(size.height - lastSize.height) > 0.5
@@ -219,14 +232,10 @@ struct MangaPagingView: UIViewRepresentable {
             guard let scrollView = gesture.view as? UIScrollView else { return }
             let width = max(lastSize.width, scrollView.bounds.width)
             guard width > 0 else { return }
-            let x = gesture.location(in: scrollView).x
-            if x < width / 3 {
-                parent.onTapZone(.left)
-            } else if x > width * 2 / 3 {
-                parent.onTapZone(.right)
-            } else {
-                parent.onTapZone(.center)
-            }
+            // UIScrollView 的 location(in:) 是内容坐标系，包含 contentOffset，
+            // 直接拿来判断会把后面的页都算成右侧区域；减去 contentOffset 才是当前视口内的 x。
+            let viewportX = gesture.location(in: scrollView).x - scrollView.contentOffset.x
+            parent.onTapZone(ReaderTapZone.zone(viewportX: viewportX, width: width))
         }
 
         @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
