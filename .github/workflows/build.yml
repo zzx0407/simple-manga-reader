@@ -3,8 +3,12 @@ name: Build unsigned IPA
 on:
   push:
     branches: [ main ]
-    paths-ignore:
-      - 'tools/AppIcon-1024.png.b64'
+    paths:
+      - 'SimpleMangaReader/**'
+      - 'SimpleMangaReaderControl/**'
+      - 'project.yml'
+      - 'tools/make_icon.py'
+      - 'README.md'
   workflow_dispatch:
 
 permissions:
@@ -101,6 +105,8 @@ jobs:
             "- iOS 18+ 可把「夜间阅读」按钮添加到控制中心（点击打开 App 并切换）" \
             "" \
             "## 界面" \
+            "- 漫画阅读界面默认隐藏；点屏幕中间显示/隐藏，界面显示时点任意位置先收起，左右点击翻页区域与小说阅读统一" \
+            "- 修复漫画翻页模式下点击屏幕中心无法隐藏界面 UI 的问题" \
             "- iOS 26 原生 Liquid Glass 阅读悬浮栏与按钮，跟随系统「透明 / 色调」设置" \
             "- 设置内提供液态玻璃总开关，旧系统自动回退毛玻璃效果" \
             "" \
